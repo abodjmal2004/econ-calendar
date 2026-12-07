@@ -139,7 +139,7 @@ export function menuText(settings: BotSettings, custom?: CustomEmojiMap, nextEve
 }
 
 export function menuKeyboard(settings: BotSettings, custom?: CustomEmojiMap): InlineKeyboard {
-  const e = options(settings, custom)
+  const e = { custom, html: false }
   const s = t(settings)
   return new InlineKeyboard()
     .text(`${emoji('today', e)} ${s.buttonToday}`, 'm:today')
@@ -155,7 +155,7 @@ export function menuKeyboard(settings: BotSettings, custom?: CustomEmojiMap): In
 }
 
 export function listKeyboard(settings: BotSettings, custom?: CustomEmojiMap): InlineKeyboard {
-  const e = options(settings, custom)
+  const e = { custom, html: false }
   const s = t(settings)
   return new InlineKeyboard()
     .text(`${emoji('today', e)} ${s.buttonToday}`, 'm:today')
@@ -185,7 +185,7 @@ export function settingsText(settings: BotSettings, custom?: CustomEmojiMap): st
 }
 
 export function settingsKeyboard(settings: BotSettings, custom?: CustomEmojiMap, prefix: string = 's'): InlineKeyboard {
-  const e = options(settings, custom)
+  const e = { custom, html: false }
   const s = t(settings)
   return new InlineKeyboard()
     .text(`${settings.alertsEnabled ? emoji('bell', e) : emoji('bellOff', e)} ${s.buttonAlerts}`, `${prefix}:alerts`)
@@ -204,7 +204,7 @@ export function settingsKeyboard(settings: BotSettings, custom?: CustomEmojiMap,
 }
 
 export function impactKeyboard(settings: BotSettings, custom?: CustomEmojiMap, prefix: string = 's'): InlineKeyboard {
-  const e = options(settings, custom)
+  const e = { custom, html: false }
   const s = t(settings)
   const keyboard = new InlineKeyboard()
   for (const impact of IMPACT_CHOICES) {
@@ -215,7 +215,7 @@ export function impactKeyboard(settings: BotSettings, custom?: CustomEmojiMap, p
 }
 
 export function leadKeyboard(settings: BotSettings, custom?: CustomEmojiMap, prefix: string = 's'): InlineKeyboard {
-  const e = options(settings, custom)
+  const e = { custom, html: false }
   const s = t(settings)
   const keyboard = new InlineKeyboard()
   for (const lead of LEAD_CHOICES) {
@@ -226,7 +226,7 @@ export function leadKeyboard(settings: BotSettings, custom?: CustomEmojiMap, pre
 }
 
 export function currencyKeyboard(settings: BotSettings, currencies: string[], custom?: CustomEmojiMap, prefix: string = 's'): InlineKeyboard {
-  const e = options(settings, custom)
+  const e = { custom, html: false }
   const s = t(settings)
   const keyboard = new InlineKeyboard()
   const list = currencies.length > 0 ? currencies : [...DEFAULT_CURRENCIES]
@@ -242,7 +242,7 @@ export function currencyKeyboard(settings: BotSettings, currencies: string[], cu
 }
 
 export function digestKeyboard(settings: BotSettings, custom?: CustomEmojiMap, prefix: string = 's'): InlineKeyboard {
-  const e = options(settings, custom)
+  const e = { custom, html: false }
   const s = t(settings)
   const keyboard = new InlineKeyboard()
   DIGEST_HOURS.forEach((hour, index) => {
@@ -257,7 +257,7 @@ export function digestKeyboard(settings: BotSettings, custom?: CustomEmojiMap, p
 }
 
 export function timezoneKeyboard(settings: BotSettings, custom?: CustomEmojiMap, prefix: string = 's'): InlineKeyboard {
-  const e = options(settings, custom)
+  const e = { custom, html: false }
   const s = t(settings)
   const keyboard = new InlineKeyboard()
   TIMEZONE_PRESETS.forEach((zone, index) => {
@@ -271,7 +271,7 @@ export function timezoneKeyboard(settings: BotSettings, custom?: CustomEmojiMap,
 }
 
 export function languageKeyboard(settings: BotSettings, custom?: CustomEmojiMap, prefix: string = 's'): InlineKeyboard {
-  const e = options(settings, custom)
+  const e = { custom, html: false }
   return new InlineKeyboard()
     .text(`${settings.language === 'ar' ? emoji('check', e) : ''} العربية`, `${prefix}:lang:ar`)
     .text(`${settings.language === 'en' ? emoji('check', e) : ''} English`, `${prefix}:lang:en`)
@@ -280,7 +280,7 @@ export function languageKeyboard(settings: BotSettings, custom?: CustomEmojiMap,
 }
 
 export function muteKeyboard(settings: BotSettings, custom?: CustomEmojiMap, prefix: string = 's'): InlineKeyboard {
-  const e = options(settings, custom)
+  const e = { custom, html: false }
   const s = t(settings)
   return new InlineKeyboard()
     .text(`${emoji('mute', e)} 30m`, `${prefix}:mute:30`)
@@ -307,6 +307,6 @@ export function aboutText(settings: BotSettings, custom?: CustomEmojiMap): strin
 }
 
 export function aboutKeyboard(settings: BotSettings, custom?: CustomEmojiMap): InlineKeyboard {
-  const e = options(settings, custom)
+  const e = { custom, html: false }
   return new InlineKeyboard().text(`${emoji('back', e)} ${t(settings).buttonMenu}`, 'm:menu')
 }

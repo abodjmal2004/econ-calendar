@@ -6,6 +6,8 @@ import { UserStore } from './store.js'
 export const USERS_PER_PAGE = 8
 
 const E = (key: Parameters<typeof emoji>[0], custom?: CustomEmojiMap) => emoji(key, { custom, html: true })
+/** Buttons never render HTML, so they always use the plain glyph. */
+const B = (key: Parameters<typeof emoji>[0], custom?: CustomEmojiMap) => emoji(key, { custom, html: false })
 
 function line(label: string, value: string | number): string {
   return `${label} <b>${value}</b>`
@@ -45,16 +47,16 @@ export function adminText(store: UserStore, custom?: CustomEmojiMap, uptimeSecon
 
 export function adminKeyboard(custom?: CustomEmojiMap): InlineKeyboard {
   return new InlineKeyboard()
-    .text(`${E('chart', custom)} الإحصائيات`, 'a:stats')
-    .text(`${E('filter', custom)} المستخدمون`, 'a:users:0')
+    .text(`${B('chart', custom)} الإحصائيات`, 'a:stats')
+    .text(`${B('filter', custom)} المستخدمون`, 'a:users:0')
     .row()
-    .text(`${E('bell', custom)} بث رسالة`, 'a:broadcast')
-    .text(`${E('settings', custom)} الميزات العامة`, 'a:features')
+    .text(`${B('bell', custom)} بث رسالة`, 'a:broadcast')
+    .text(`${B('settings', custom)} الميزات العامة`, 'a:features')
     .row()
-    .text(`${E('cross', custom)} المحظورون`, 'a:banned')
-    .text(`${E('shield', custom)} صحة النظام`, 'a:health')
+    .text(`${B('cross', custom)} المحظورون`, 'a:banned')
+    .text(`${B('shield', custom)} صحة النظام`, 'a:health')
     .row()
-    .text(`${E('back', custom)} إغلاق`, 'a:close')
+    .text(`${B('back', custom)} إغلاق`, 'a:close')
 }
 
 export function featuresText(store: UserStore, custom?: CustomEmojiMap): string {
@@ -82,7 +84,7 @@ export function featuresKeyboard(store: UserStore, custom?: CustomEmojiMap): Inl
     .row()
     .text(`${global.maintenance ? '✅ إيقاف' : '🛠 تشغيل'} الصيانة`, 'a:feat:maintenance')
     .row()
-    .text(`${E('back', custom)} رجوع`, 'a:panel')
+    .text(`${B('back', custom)} رجوع`, 'a:panel')
 }
 
 export interface UsersPage {
@@ -105,7 +107,7 @@ export function usersPage(store: UserStore, page = 0, custom?: CustomEmojiMap): 
     keyboard.text(`${banned ? '⛔️' : '👤'} ${user.chatId} · ${flags}`, `a:user:${user.chatId}`).row()
   }
   keyboard.text('◀️', `a:users:${Math.max(0, current - 1)}`).text(`${current + 1}/${pages}`, 'a:noop').text('▶️', `a:users:${Math.min(pages - 1, current + 1)}`).row()
-  keyboard.text(`${E('back', custom)} رجوع`, 'a:panel')
+  keyboard.text(`${B('back', custom)} رجوع`, 'a:panel')
 
   const text = [
     `${E('filter', custom)} <b>المستخدمون</b> (${users.length})`,
