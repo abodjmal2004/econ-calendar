@@ -1,6 +1,6 @@
 {
   "name": "econ-calendar",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Scrape economic calendars (ForexFactory) into clean, timezone-aware events. Library + CLI with impact and currency filters, ICS export and a Telegram-ready formatter.",
   "license": "MIT",
   "type": "module",

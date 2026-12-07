@@ -5,7 +5,7 @@ import { formatEvents, formatEvent } from './format.js'
 import { toIcs } from './ics.js'
 import type { EconomicEvent, Impact } from './types.js'
 
-export const VERSION = '0.1.0'
+export const VERSION = '0.1.1'
 
 const IMPACTS: Impact[] = ['high', 'medium', 'low', 'holiday', 'unknown']
 
