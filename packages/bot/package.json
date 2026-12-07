@@ -4,10 +4,24 @@
   "description": "Telegram bot that alerts you before high-impact economic events (ForexFactory data) with daily digests, filters and per-user settings.",
   "license": "MIT",
   "type": "module",
-  "bin": { "econ-calendar-bot": "dist/index.js" },
-  "files": ["dist"],
-  "keywords": ["telegram", "bot", "forex", "economic-calendar", "news", "alerts", "trading"],
-  "engines": { "node": ">=20" },
+  "bin": {
+    "econ-calendar-bot": "dist/index.js"
+  },
+  "files": [
+    "dist"
+  ],
+  "keywords": [
+    "telegram",
+    "bot",
+    "forex",
+    "economic-calendar",
+    "news",
+    "alerts",
+    "trading"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "build": "tsup",
     "start": "node dist/index.js",
@@ -20,5 +34,24 @@
     "econ-calendar": "workspace:*",
     "grammy": "^1.38.0"
   },
-  "devDependencies": { "@types/node": "^24.0.0", "tsup": "^8.5.0", "tsx": "^4.20.0", "typescript": "^5.9.0", "vitest": "^3.2.0" }
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsup": "^8.5.0",
+    "tsx": "^4.20.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/abodjmal2004/econ-calendar.git",
+    "directory": "packages/bot"
+  },
+  "bugs": {
+    "url": "https://github.com/abodjmal2004/econ-calendar/issues"
+  },
+  "homepage": "https://github.com/abodjmal2004/econ-calendar/tree/main/packages/bot#readme",
+  "author": {
+    "name": "Abd Alrahman Shohada",
+    "email": "bda444693@gmail.com"
+  }
 }

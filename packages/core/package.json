@@ -4,21 +4,60 @@
   "description": "Scrape economic calendars (ForexFactory) into clean, timezone-aware events. Library + CLI with impact and currency filters, ICS export and a Telegram-ready formatter.",
   "license": "MIT",
   "type": "module",
-  "bin": { "econ-calendar": "dist/bin.js" },
+  "bin": {
+    "econ-calendar": "dist/bin.js"
+  },
   "exports": {
-    ".": { "types": "./dist/index.d.ts", "import": "./dist/index.js" }
+    ".": {
+      "types": "./dist/index.d.ts",
+      "import": "./dist/index.js"
+    }
   },
   "main": "./dist/index.js",
   "types": "./dist/index.d.ts",
-  "files": ["dist"],
-  "keywords": ["forex", "economic-calendar", "forexfactory", "news", "events", "trading", "scraper", "ics", "cli"],
-  "engines": { "node": ">=20" },
+  "files": [
+    "dist"
+  ],
+  "keywords": [
+    "forex",
+    "economic-calendar",
+    "forexfactory",
+    "news",
+    "events",
+    "trading",
+    "scraper",
+    "ics",
+    "cli"
+  ],
+  "engines": {
+    "node": ">=20"
+  },
   "scripts": {
     "build": "tsup",
     "test": "vitest run",
     "typecheck": "tsc --noEmit",
     "prepublishOnly": "pnpm build && pnpm test"
   },
-  "dependencies": { "picocolors": "^1.1.1" },
-  "devDependencies": { "@types/node": "^24.0.0", "tsup": "^8.5.0", "typescript": "^5.9.0", "vitest": "^3.2.0" }
+  "dependencies": {
+    "picocolors": "^1.1.1"
+  },
+  "devDependencies": {
+    "@types/node": "^24.0.0",
+    "tsup": "^8.5.0",
+    "typescript": "^5.9.0",
+    "vitest": "^3.2.0"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/abodjmal2004/econ-calendar.git",
+    "directory": "packages/core"
+  },
+  "bugs": {
+    "url": "https://github.com/abodjmal2004/econ-calendar/issues"
+  },
+  "homepage": "https://github.com/abodjmal2004/econ-calendar#readme",
+  "author": {
+    "name": "Abd Alrahman Shohada",
+    "email": "bda444693@gmail.com"
+  }
 }
