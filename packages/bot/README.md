@@ -11,7 +11,9 @@ Built on [`econ-calendar`](../core): the bot only adds reminders, digests and pe
 - Impact filter (high / medium / low) and currency filter
 - Mute for 30 minutes, 1 hour, 4 hours or until you unmute
 - Arabic and English
-- Custom emoji support: every icon can be replaced with a premium emoji id
+- Custom emoji support: every icon can be replaced with a premium emoji id (a ready set ships in `data/emoji.json`)
+- Channels and groups: add the bot as an admin and it alerts the channel on its own, with per-chat settings
+- Grouped alerts: all releases of one currency within one lead time arrive as a single readable message with local time
 - Multi-level inline keyboards, everything can be switched off
 - JSON store, no database, no external services
 
@@ -43,6 +45,25 @@ Create `data/emoji.json` with emoji ids from any premium sticker pack:
 ```
 
 Keys are listed in [`src/emoji.ts`](./src/emoji.ts). Anything missing falls back to a unicode glyph, so the bot never breaks.
+
+## Channels and groups
+
+Add the bot as an **administrator** to a channel or group. It registers the chat automatically, posts a welcome message and sends the owner a private message with a settings button. `/channels` lists every linked chat; each has independent impact, currency, lead time, timezone and language settings. Removing the bot unlinks the chat.
+
+## Alert format
+
+```text
+🚨 #تنبيه :
+
+💵 أخبار الدولار الأمريكي المهمة بعد 5 دقائق .. 🇺🇸
+
+🟥 Nonfarm Payrolls
+🟥 Unemployment Rate
+
+⬅️ بعد 5 دقائق .. 🔥
+🕒 التوقيت: 16:30 · Asia/Amman
+📊 التوقع: 180K · السابق: 150K
+```
 
 ## Commands
 
