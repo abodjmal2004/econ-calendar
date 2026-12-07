@@ -37,6 +37,7 @@ const config: BotConfig = {
   alertWindowMs: 90_000,
   allowedUsers: [],
   defaultLeadMinutes: 15,
+  adminIds: [],
   logLevel: 'error'
 }
 

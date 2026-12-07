@@ -7,6 +7,19 @@ import { t, type Language } from './i18n.js'
 import { digestEvents, IMPACT_CHOICES, LEAD_CHOICES, localDay } from './scheduler.js'
 import { UserStore, type UserSettings } from './store.js'
 import {
+  adminKeyboard,
+  adminText,
+  bannedText,
+  broadcast,
+  broadcastKeyboard,
+  broadcastPreview,
+  featuresKeyboard,
+  featuresText,
+  userDetailKeyboard,
+  userDetailText,
+  usersPage
+} from './admin.js'
+import {
   aboutKeyboard,
   aboutText,
   currencyKeyboard,
@@ -59,11 +72,24 @@ export function createBot(deps: BotDeps): BotLike {
   const settingsFor = (ctx: Context): UserSettings | null => {
     const from = ctx.from
     if (!from) return null
+    if (store.isBanned(from.id)) {
+      void ctx.reply(t({ language: 'en' }).banned)
+      return null
+    }
     if (!allowed(from.id)) {
       void ctx.reply(t({ language: 'en' }).accessDenied)
       return null
     }
-    return store.ensure(from.id, config.defaultTimeZone, config.defaultLeadMinutes)
+    const existing = store.get(from.id)
+    const global = store.global()
+    if (global.maintenance && !store.isAdmin(from.id)) {
+      const language = existing?.language ?? 'en'
+      void ctx.reply(global.maintenanceText ?? t({ language }).maintenance)
+      return null
+    }
+    const settings = store.ensure(from.id, config.defaultTimeZone, config.defaultLeadMinutes)
+    store.touch(from.id)
+    return settings
   }
 
   /** Send a new message, or edit the current one when it comes from a button. */
@@ -436,10 +462,244 @@ export function createBot(deps: BotDeps): BotLike {
     return ctx.answerCallbackQuery().catch(() => undefined)
   })
 
+  // ---- Admin ---------------------------------------------------------------
+
+  const isAdmin = (ctx: Context): boolean => ctx.from !== undefined && store.isAdmin(ctx.from.id)
+  const pendingBroadcast = new Map<number, string>()
+  const startedAt = Date.now()
+
+  const adminPanel = async (ctx: Context): Promise<void> => {
+    await view(ctx, adminText(store, custom, Math.floor((Date.now() - startedAt) / 1000)), adminKeyboard(custom))
+  }
+
+  bot.command('admin', async ctx => {
+    if (!ctx.from || !store.isAdmin(ctx.from.id)) return
+    await adminPanel(ctx)
+  })
+
+  bot.command('stats', async ctx => {
+    if (!ctx.from || !store.isAdmin(ctx.from.id)) return
+    await adminPanel(ctx)
+  })
+
+  bot.command('broadcast', async ctx => {
+    if (!ctx.from || !store.isAdmin(ctx.from.id)) return
+    const text = ctx.match.trim()
+    if (!text) {
+      pendingBroadcast.set(ctx.from.id, '')
+      await ctx.reply('📢 ابعت نص الرسالة اللي بدك تبثها، أو /cancel للإلغاء.')
+      return
+    }
+    pendingBroadcast.set(ctx.from.id, text)
+    await view(ctx, broadcastPreview(text), broadcastKeyboard())
+  })
+
+  bot.command('cancel', async ctx => {
+    if (!ctx.from) return
+    pendingBroadcast.delete(ctx.from.id)
+    await ctx.reply('تم الإلغاء.')
+  })
+
+  bot.command('ban', async ctx => {
+    if (!ctx.from || !store.isAdmin(ctx.from.id)) return
+    const id = Number(ctx.match.trim())
+    if (!Number.isInteger(id)) {
+      await ctx.reply('الاستخدام: /ban <chat_id>')
+      return
+    }
+    await store.ban(id)
+    await ctx.reply(`⛔️ تم حظر <code>${id}</code>.`, HTML)
+  })
+
+  bot.command('unban', async ctx => {
+    if (!ctx.from || !store.isAdmin(ctx.from.id)) return
+    const id = Number(ctx.match.trim())
+    if (!Number.isInteger(id)) {
+      await ctx.reply('الاستخدام: /unban <chat_id>')
+      return
+    }
+    await store.unban(id)
+    await ctx.reply(`✅ تم فك الحظر عن <code>${id}</code>.`, HTML)
+  })
+
+  bot.command('addadmin', async ctx => {
+    if (!ctx.from || !store.isAdmin(ctx.from.id)) return
+    const id = Number(ctx.match.trim())
+    if (!Number.isInteger(id)) {
+      await ctx.reply('الاستخدام: /addadmin <chat_id>')
+      return
+    }
+    await store.addAdmin(id)
+    await ctx.reply(`✅ صار <code>${id}</code> مشرف.`, HTML)
+  })
+
+  bot.command('maintenance', async ctx => {
+    if (!ctx.from || !store.isAdmin(ctx.from.id)) return
+    const argument = ctx.match.trim()
+    if (argument === 'on' || argument === 'off') {
+      await store.updateGlobal({ maintenance: argument === 'on' })
+      await ctx.reply(argument === 'on' ? '🛠 وضع الصيانة مفعّل.' : '✅ وضع الصيانة متوقف.')
+      return
+    }
+    const text = argument.replace(/^(on|off)\s+/, '')
+    if (!text) {
+      await ctx.reply('الاستخدام: /maintenance on [رسالة] أو /maintenance off')
+      return
+    }
+    await store.updateGlobal({ maintenance: true, maintenanceText: text })
+    await ctx.reply('🛠 وضع الصيانة مفعّل مع رسالة مخصصة.')
+  })
+
+  bot.command('cache', async ctx => {
+    if (!ctx.from || !store.isAdmin(ctx.from.id)) return
+    calendar.invalidate()
+    const events = await calendar.all(true)
+    await ctx.reply(`♻️ تم تحديث الكاش: ${events.length} حدث.`, HTML)
+  })
+
+  bot.callbackQuery(/^a:(panel|stats|users(?::\d+)?|user:\d+|ban:\d+|unban:\d+|banned|broadcast|features|feat:[a-z]+|health|close|noop|bcast:(send|cancel)|notify:\d+)$/, async ctx => {
+    if (!isAdmin(ctx)) {
+      await ctx.answerCallbackQuery({ text: 'غير مصرح', show_alert: true }).catch(() => undefined)
+      return
+    }
+    const data = ctx.match[0]
+    const action = ctx.match[1] ?? ''
+
+    if (action === 'close') {
+      await ctx.answerCallbackQuery().catch(() => undefined)
+      try {
+        const editable = ctx as Context & { deleteMessage: () => Promise<unknown> }
+        await editable.deleteMessage()
+      } catch {
+        await view(ctx, 'تم إغلاق اللوحة.')
+      }
+      return
+    }
+    if (action === 'noop') return ctx.answerCallbackQuery().catch(() => undefined)
+    if (action === 'panel' || action === 'stats') {
+      await ctx.answerCallbackQuery().catch(() => undefined)
+      return adminPanel(ctx)
+    }
+    if (action.startsWith('users')) {
+      const page = Number(data.split(':')[2] ?? 0)
+      const view_ = usersPage(store, page, custom)
+      await ctx.answerCallbackQuery().catch(() => undefined)
+      return view(ctx, view_.text, view_.keyboard)
+    }
+    if (action.startsWith('user:')) {
+      const id = Number(data.split(':')[1])
+      const text = userDetailText(store, id, custom)
+      await ctx.answerCallbackQuery().catch(() => undefined)
+      if (!text) return
+      return view(ctx, text, userDetailKeyboard(store, id))
+    }
+    if (action.startsWith('ban:') || action.startsWith('unban:')) {
+      const id = Number(data.split(':')[1])
+      if (action.startsWith('ban')) await store.ban(id)
+      else await store.unban(id)
+      await ctx.answerCallbackQuery({ text: action.startsWith('ban') ? 'تم الحظر' : 'تم فك الحظر' }).catch(() => undefined)
+      const text = userDetailText(store, id, custom)
+      if (!text) return
+      return view(ctx, text, userDetailKeyboard(store, id))
+    }
+    if (action === 'banned') {
+      await ctx.answerCallbackQuery().catch(() => undefined)
+      return view(ctx, bannedText(store), new InlineKeyboard().text('◀️ رجوع', 'a:panel'))
+    }
+    if (action === 'broadcast') {
+      if (!ctx.from) return
+      pendingBroadcast.set(ctx.from.id, '')
+      await ctx.answerCallbackQuery().catch(() => undefined)
+      return view(ctx, '📢 ابعت نص الرسالة اللي بدك تبثها، أو /cancel للإلغاء.')
+    }
+    if (action === 'bcast:cancel') {
+      if (ctx.from) pendingBroadcast.delete(ctx.from.id)
+      await ctx.answerCallbackQuery({ text: 'تم الإلغاء' }).catch(() => undefined)
+      return adminPanel(ctx)
+    }
+    if (action === 'bcast:send') {
+      if (!ctx.from) return
+      const text = pendingBroadcast.get(ctx.from.id)
+      pendingBroadcast.delete(ctx.from.id)
+      if (!text) {
+        await ctx.answerCallbackQuery({ text: 'لا يوجد نص', show_alert: true }).catch(() => undefined)
+        return
+      }
+      await ctx.answerCallbackQuery().catch(() => undefined)
+      await view(ctx, `📤 جاري الإرسال لـ ${store.all().length} مستخدم...`)
+      const result = await broadcast(store, text, (chatId, body) => bot.api.sendMessage(chatId, body, HTML), {
+        onProgress: async progress => {
+          try {
+            const editable = ctx as Context & { editMessageText: (text: string, other?: Record<string, unknown>) => Promise<unknown> }
+            await editable.editMessageText(`📤 ${progress.sent + progress.failed}/${progress.total} ...`)
+          } catch {
+            // progress updates are best effort
+          }
+        }
+      })
+      return view(ctx, `✅ تم البث\nنجح: <b>${result.sent}</b> · فشل: <b>${result.failed}</b>`, new InlineKeyboard().text('◀️ اللوحة', 'a:panel'))
+    }
+    if (action === 'features') {
+      await ctx.answerCallbackQuery().catch(() => undefined)
+      return view(ctx, featuresText(store, custom), featuresKeyboard(store, custom))
+    }
+    if (action.startsWith('feat:')) {
+      const feature = data.split(':')[1]
+      const global = store.global()
+      if (feature === 'alerts') await store.updateGlobal({ alertsEnabled: !global.alertsEnabled })
+      else if (feature === 'digest') await store.updateGlobal({ digestEnabled: !global.digestEnabled })
+      else if (feature === 'maintenance') await store.updateGlobal({ maintenance: !global.maintenance })
+      await ctx.answerCallbackQuery({ text: 'تم التحديث' }).catch(() => undefined)
+      return view(ctx, featuresText(store, custom), featuresKeyboard(store, custom))
+    }
+    if (action === 'health') {
+      const events = await calendar.all()
+      const now = Date.now()
+      const upcoming = events.filter(event => new Date(event.date).getTime() >= now).length
+      await ctx.answerCallbackQuery().catch(() => undefined)
+      return view(
+        ctx,
+        [
+          '🩺 <b>صحة النظام</b>',
+          '',
+          `الأحداث المحمّلة: <b>${events.length}</b>`,
+          `القادمة: <b>${upcoming}</b>`,
+          `آخر حدث: <i>${events.at(-1)?.title ?? '—'}</i>`,
+          `الكاش: <b>${events.length > 0 ? 'جاهز' : 'فارغ'}</b>`,
+          `العملية: <b>${Math.round(process.memoryUsage().rss / 1024 / 1024)} MB</b>`,
+          `مدة التشغيل: <b>${Math.floor((Date.now() - startedAt) / 60000)} دقيقة</b>`
+        ].join('\n'),
+        new InlineKeyboard().text('♻️ تحديث الكاش', 'a:cache').row().text('◀️ رجوع', 'a:panel')
+      )
+    }
+    if (action.startsWith('notify:')) {
+      const id = Number(data.split(':')[1])
+      await ctx.answerCallbackQuery().catch(() => undefined)
+      try {
+        await bot.api.sendMessage(id, '📣 رسالة من إدارة البوت\n\nالتقويم الاقتصادي بينبّهك قبل الأخبار القوية. أي اقتراح؟ ردّ على هالرسالة.', HTML)
+        return view(ctx, `✅ تم إشعار <code>${id}</code>.`, new InlineKeyboard().text('◀️ رجوع', 'a:panel'))
+      } catch {
+        return view(ctx, `⚠️ ما قدرنا نوصل لـ <code>${id}</code>.`, new InlineKeyboard().text('◀️ رجوع', 'a:panel'))
+      }
+    }
+    if (action === 'cache') {
+      calendar.invalidate()
+      await ctx.answerCallbackQuery({ text: 'تم تحديث الكاش' }).catch(() => undefined)
+      return adminPanel(ctx)
+    }
+    return ctx.answerCallbackQuery().catch(() => undefined)
+  })
+
   bot.on('message:text', async ctx => {
     const settings = settingsFor(ctx)
     if (!settings) return
     if (ctx.message.text.startsWith('/')) return
+    if (ctx.from && pendingBroadcast.has(ctx.from.id) && store.isAdmin(ctx.from.id)) {
+      const text = ctx.message.text
+      pendingBroadcast.set(ctx.from.id, text)
+      await view(ctx, broadcastPreview(text), broadcastKeyboard())
+      return
+    }
     if (isValidTimeZone(ctx.message.text.trim())) {
       await store.update(settings.chatId, { timeZone: ctx.message.text.trim() })
       await ctx.reply(t(settings).timezoneSaved(ctx.message.text.trim()), HTML)

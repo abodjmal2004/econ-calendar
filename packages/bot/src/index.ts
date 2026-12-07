@@ -36,8 +36,12 @@ export async function runTick(deps: {
   let reminders = 0
   let digests = 0
 
+  const global = deps.store.global()
   for (const settings of deps.store.all()) {
-    const due = dueReminders(events, settings, now, key => deps.store.wasSent(key), deps.config.alertWindowMs)
+    if (deps.store.isBanned(settings.chatId)) continue
+    const due = global.alertsEnabled
+      ? dueReminders(events, settings, now, key => deps.store.wasSent(key), deps.config.alertWindowMs)
+      : []
     if (due.length > 0) {
       const sent: string[] = []
       for (const item of due) {
@@ -52,7 +56,7 @@ export async function runTick(deps: {
       if (sent.length > 0) await deps.store.markSent(sent, now.getTime())
     }
 
-    if (digestDue(settings, now, deps.store.lastDigestDay(settings.chatId))) {
+    if (global.digestEnabled && digestDue(settings, now, deps.store.lastDigestDay(settings.chatId))) {
       const list = digestEvents(events, settings, now)
       try {
         await send(settings.chatId, digestText(list, settings, now))
@@ -85,6 +89,7 @@ async function main(): Promise<void> {
 
   const store = new UserStore(join(config.dataDir, 'store.json'))
   await store.load()
+  for (const id of config.adminIds) await store.addAdmin(id)
   const calendar = new EconCalendar({ timeoutMs: 20_000, onDebug: config.logLevel === 'debug' ? message => log('debug', message) : undefined })
   const bot = createBot({ config, store, calendar, log, customEmoji: await loadCustomEmoji(config.dataDir) })
 

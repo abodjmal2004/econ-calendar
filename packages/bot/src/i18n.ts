@@ -85,6 +85,8 @@ export interface Strings {
   aboutOpenSource: string
   aboutVersion: string
   saved: string
+  banned: string
+  maintenance: string
 }
 
 const en: Strings = {
@@ -168,7 +170,9 @@ const en: Strings = {
   aboutPrivacy: 'Privacy: I store only your Telegram id, timezone and filters. No analytics, no tracking.',
   aboutOpenSource: 'Source code: github.com/abodjmal2004/econ-calendar',
   aboutVersion: 'econ-calendar-bot 0.1.0 · MIT',
-  saved: 'Saved.'
+  saved: 'Saved.',
+  banned: 'You are blocked from using this bot.',
+  maintenance: 'The bot is under maintenance. Please try again later.'
 }
 
 const ar: Strings = {
@@ -252,7 +256,9 @@ const ar: Strings = {
   aboutPrivacy: 'الخصوصية: نخزّن فقط معرّف تليجرام والمنطقة الزمنية والفلاتر. بدون تحليلات أو تتبع.',
   aboutOpenSource: 'الكود: github.com/abodjmal2004/econ-calendar',
   aboutVersion: 'econ-calendar-bot 0.1.0 · MIT',
-  saved: 'تم الحفظ.'
+  saved: 'تم الحفظ.',
+  banned: 'أنت محظور من استخدام البوت.',
+  maintenance: 'البوت قيد الصيانة حاليًا، جرّب بعد شوي.'
 }
 
 export const dictionaries: Record<Language, Strings> = { en, ar }

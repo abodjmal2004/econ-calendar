@@ -79,6 +79,11 @@ export class EconCalendar {
       new ForexFactoryProvider({ cache: { dir: options.dir, ttlMs: options.ttlMs, disabled: options.disabled } })
   }
 
+  /** Drop the in-memory cache so the next call refetches. */
+  invalidate(): void {
+    this.cache = null
+  }
+
   /** All events from the provider, cached in memory for `ttlMs` (default 10 minutes). */
   async all(force = false): Promise<EconomicEvent[]> {
     const ttl = this.options.ttlMs ?? 10 * 60_000

@@ -12,6 +12,8 @@ export interface BotConfig {
   allowedUsers: number[]
   /** Default lead time in minutes for new users. */
   defaultLeadMinutes: number
+  /** Telegram ids that can open the admin panel. */
+  adminIds: number[]
   logLevel: 'debug' | 'info' | 'warn' | 'error'
 }
 
@@ -36,6 +38,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BotConfig {
     alertWindowMs: Number(env.ALERT_WINDOW_MS ?? 90_000),
     allowedUsers: numberList(env.ALLOWED_USERS),
     defaultLeadMinutes: Number(env.DEFAULT_LEAD_MINUTES ?? 15),
+    adminIds: numberList(env.ADMIN_IDS),
     logLevel: (env.LOG_LEVEL as BotConfig['logLevel']) ?? 'info'
   }
 }

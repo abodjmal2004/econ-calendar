@@ -22,9 +22,28 @@ export interface UserSettings {
   createdAt: string
 }
 
+export interface GlobalSettings {
+  /** Master switch: when off, no reminders go out to anyone. */
+  alertsEnabled: boolean
+  /** Master switch for daily digests. */
+  digestEnabled: boolean
+  /** When on, only admins can use the bot. */
+  maintenance: boolean
+  maintenanceText: string | null
+}
+
+export interface AdminStats {
+  started: number
+  lastSeen: Record<string, string>
+}
+
 export interface StoreData {
   version: 1
   users: Record<string, UserSettings>
+  admins: number[]
+  banned: number[]
+  global: GlobalSettings
+  stats: AdminStats
   /** Keys of reminders already sent, pruned after 3 days. */
   sent: Record<string, number>
   /** Last digest day per chat, e.g. { "42": "2026-12-07" }. */
@@ -47,8 +66,21 @@ export function defaultSettings(chatId: number, timeZone: string, leadMinutes: n
   }
 }
 
+export function defaultGlobal(): GlobalSettings {
+  return { alertsEnabled: true, digestEnabled: true, maintenance: false, maintenanceText: null }
+}
+
 function emptyStore(): StoreData {
-  return { version: 1, users: {}, sent: {}, digests: {} }
+  return {
+    version: 1,
+    users: {},
+    admins: [],
+    banned: [],
+    global: defaultGlobal(),
+    stats: { started: 0, lastSeen: {} },
+    sent: {},
+    digests: {}
+  }
 }
 
 export class UserStore {
@@ -61,7 +93,17 @@ export class UserStore {
   async load(): Promise<void> {
     try {
       const raw = JSON.parse(await readFile(this.file, 'utf8')) as Partial<StoreData>
-      this.data = { ...emptyStore(), ...raw, users: raw.users ?? {}, sent: raw.sent ?? {}, digests: raw.digests ?? {} }
+      this.data = {
+        ...emptyStore(),
+        ...raw,
+        users: raw.users ?? {},
+        sent: raw.sent ?? {},
+        digests: raw.digests ?? {},
+        admins: raw.admins ?? [],
+        banned: raw.banned ?? [],
+        global: { ...defaultGlobal(), ...(raw.global ?? {}) },
+        stats: { started: raw.stats?.started ?? 0, lastSeen: raw.stats?.lastSeen ?? {} }
+      }
     } catch {
       this.data = emptyStore()
     }
@@ -81,6 +123,7 @@ export class UserStore {
     if (existing) return existing
     const settings = defaultSettings(chatId, timeZone, leadMinutes)
     this.data.users[String(chatId)] = settings
+    this.data.stats.started += 1
     void this.save()
     return settings
   }
@@ -119,6 +162,70 @@ export class UserStore {
   async markDigest(chatId: number, day: string): Promise<void> {
     this.data.digests[String(chatId)] = day
     await this.save()
+  }
+
+  isAdmin(chatId: number): boolean {
+    return this.data.admins.includes(chatId)
+  }
+
+  async addAdmin(chatId: number): Promise<void> {
+    if (!this.data.admins.includes(chatId)) this.data.admins.push(chatId)
+    await this.save()
+  }
+
+  async removeAdmin(chatId: number): Promise<void> {
+    this.data.admins = this.data.admins.filter(id => id !== chatId)
+    await this.save()
+  }
+
+  admins(): number[] {
+    return [...this.data.admins]
+  }
+
+  isBanned(chatId: number): boolean {
+    return this.data.banned.includes(chatId)
+  }
+
+  async ban(chatId: number): Promise<void> {
+    if (!this.data.banned.includes(chatId)) this.data.banned.push(chatId)
+    await this.save()
+  }
+
+  async unban(chatId: number): Promise<void> {
+    this.data.banned = this.data.banned.filter(id => id !== chatId)
+    await this.save()
+  }
+
+  banned(): number[] {
+    return [...this.data.banned]
+  }
+
+  global(): GlobalSettings {
+    return this.data.global
+  }
+
+  async updateGlobal(patch: Partial<GlobalSettings>): Promise<GlobalSettings> {
+    this.data.global = { ...this.data.global, ...patch }
+    await this.save()
+    return this.data.global
+  }
+
+  touch(chatId: number): void {
+    this.data.stats.lastSeen[String(chatId)] = new Date().toISOString()
+  }
+
+  summary(): { users: number; alertsOn: number; digestsOn: number; muted: number; admins: number; banned: number; arabic: number; started: number } {
+    const users = this.all()
+    return {
+      users: users.length,
+      alertsOn: users.filter(user => user.alertsEnabled).length,
+      digestsOn: users.filter(user => user.digestEnabled).length,
+      muted: users.filter(user => user.mutedUntil !== null && user.mutedUntil > Date.now()).length,
+      admins: this.data.admins.length,
+      banned: this.data.banned.length,
+      arabic: users.filter(user => user.language === 'ar').length,
+      started: this.data.stats.started
+    }
   }
 
   /** Drop reminder keys older than three days to keep the file small. */
