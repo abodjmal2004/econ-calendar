@@ -1,0 +1,5 @@
+blank_issues_enabled: true
+contact_links:
+  - name: Question or idea
+    url: https://github.com/abodjmal2004/econ-calendar/discussions
+    about: Ask anything about the calendar data, the CLI or the bot.

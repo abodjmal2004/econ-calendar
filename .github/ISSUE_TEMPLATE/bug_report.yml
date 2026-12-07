@@ -1,0 +1,35 @@
+name: Bug report
+description: Something is wrong with the calendar, the CLI or the bot
+labels: [bug]
+body:
+  - type: markdown
+    attributes:
+      value: Thanks for reporting. Please include enough detail to reproduce.
+  - type: textarea
+    id: what-happened
+    attributes:
+      label: What happened?
+      description: Command or snippet, actual output, expected output.
+    validations:
+      required: true
+  - type: input
+    id: version
+    attributes:
+      label: Package and version
+      placeholder: econ-calendar 0.1.0
+    validations:
+      required: true
+  - type: input
+    id: timezone
+    attributes:
+      label: Timezone
+      description: Output of `Intl.DateTimeFormat().resolvedOptions().timeZone`
+    validations:
+      required: false
+  - type: input
+    id: node
+    attributes:
+      label: Node version and OS
+      placeholder: Node 22.11 on Ubuntu 24.04
+    validations:
+      required: true

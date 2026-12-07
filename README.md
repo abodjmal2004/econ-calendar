@@ -1,0 +1,173 @@
+# econ-calendar
+
+Economic calendar for traders: a typed TypeScript library that scrapes ForexFactory into clean, timezone-aware events, plus a Telegram bot that warns you **before** the release.
+
+[![CI](https://github.com/abodjmal2004/econ-calendar/actions/workflows/ci.yml/badge.svg)](https://github.com/abodjmal2004/econ-calendar/actions/workflows/ci.yml)
+[![npm](https://img.shields.io/npm/v/econ-calendar.svg)](https://www.npmjs.com/package/econ-calendar)
+[![license](https://img.shields.io/npm/l/econ-calendar.svg)](./LICENSE)
+
+```
+Mon 7 Dec
+16:30 🔴 🇪🇺 EUR — ECB President-Designate Hernandez de Cos Speaks
+17:00 🟠 🇺🇸 USD — ISM Services PMI        f:52.1  p:52.4
+18:00 🟡 🇬🇧 GBP — 10-y Bond Auction       p:4.42%
+```
+
+## Why
+
+Most traders lose money on the minutes around a data release, not on their strategy. Existing calendars are built for the browser: no API, no alerts that fit your own filters, and times in someone else's timezone.
+
+`econ-calendar` gives you the data as plain objects, in UTC, with impact levels, forecast and previous values. Everything else (filters, reminders, digests, exports) is built on top of that.
+
+## Install
+
+```bash
+npm install econ-calendar
+# or run it without installing
+npx econ-calendar today --impact high
+```
+
+## Library
+
+```ts
+import { EconCalendar, formatEvents, toIcs } from 'econ-calendar'
+
+const calendar = new EconCalendar() // 10 minute cache, on disk too
+
+// Today's high-impact releases, in your own timezone
+const events = await calendar.events({
+  from: new Date(),
+  to: new Date(Date.now() + 7 * 86_400_000),
+  impact: ['high'],
+  currencies: ['USD', 'EUR']
+})
+
+console.log(formatEvents(events, { timeZone: 'Asia/Amman' }))
+
+// The next release, for a dashboard or a bot
+const [next] = await calendar.next(1)
+console.log(next?.title, next?.date)
+
+// Export to Google Calendar / Apple Calendar / Outlook
+await writeFile('week.ics', toIcs(events))
+```
+
+Every event looks like this:
+
+```ts
+{
+  id: 'f07ff353219f',          // stable across runs
+  title: 'CPI m/m',
+  currency: 'USD',
+  country: 'United States',
+  date: '2026-12-07T21:30:00.000Z',
+  impact: 'high',              // high | medium | low | holiday | unknown
+  forecast: '0.3%',
+  previous: '0.2%',
+  actual: null,
+  source: 'forexfactory',
+  url: null
+}
+```
+
+## CLI
+
+```bash
+econ-calendar                        # today
+econ-calendar tomorrow
+econ-calendar week --impact high
+econ-calendar next 10 --currency USD,EUR --tz Asia/Amman
+econ-calendar today --json           # machine readable
+econ-calendar ics week.ics week      # importable calendar file
+econ-calendar --list-currencies
+```
+
+Exit codes: `0` success, `1` fetch failure, `2` bad usage. Useful in scripts:
+
+```bash
+econ-calendar today --impact high --limit 1 | head -3 || notify-send "No high impact news"
+```
+
+## Telegram bot
+
+A ready-made bot lives in [`packages/bot`](./packages/bot). It sends a reminder N minutes before each release, a daily digest, and answers `/today`, `/week`, `/next`.
+
+```bash
+cd packages/bot
+BOT_TOKEN=123456:ABC... DEFAULT_TZ=Asia/Amman pnpm start
+```
+
+| Command | What it does |
+| --- | --- |
+| `/today`, `/week`, `/next [n]` | List events in your timezone |
+| `/settings` | Inline keyboard with every switch |
+| `/alerts_on`, `/alerts_off` | Master switch for reminders |
+| `/digest 8`, `/digest off` | Daily digest at a local hour |
+| `/lead 5,15,30,60` | Minutes before the event |
+| `/impact high,medium` | Impact filter |
+| `/currency USD,EUR`, `/currency all` | Currency filter |
+| `/tz Asia/Amman` | Timezone |
+| `/mute 60`, `/mute off` | Pause reminders |
+| `/lang ar`, `/lang en` | Arabic or English |
+
+Every feature can be switched off per user, from the keyboard or with a command. No feature is forced on anyone.
+
+Run it with Docker:
+
+```bash
+docker compose up -d
+```
+
+## Data source
+
+ForexFactory has no public API. This project reads the same weekly JSON feed that powers their embeddable calendar (`nfs.faireconomy.media`), plus a parser for their classic `calendar__row` HTML table that you can point at a saved page or a proxy. Both parsers live in [`packages/core/src/providers/forexfactory.ts`](./packages/core/src/providers/forexfactory.ts) and are covered by tests against real fixtures.
+
+Want another source? Implement `CalendarProvider` and pass it in:
+
+```ts
+import { EconCalendar, type CalendarProvider } from 'econ-calendar'
+
+const myProvider: CalendarProvider = {
+  name: 'my-source',
+  async fetchEvents() {
+    return [{ id: '1', title: 'NFP', currency: 'USD', country: 'United States', date: '2026-12-04T13:30:00Z', impact: 'high', forecast: '150K', previous: '119K', actual: null, source: 'my-source', url: null }]
+  }
+}
+
+const calendar = new EconCalendar({ provider: myProvider })
+```
+
+Please respect the source's terms of service: keep the cache on (10 minutes by default), do not hammer the endpoint, and use your own provider for commercial redistribution.
+
+## Packages
+
+| Package | Description |
+| --- | --- |
+| [`econ-calendar`](./packages/core) | Scraper, normalization, filters, ICS, formatter, CLI |
+| [`econ-calendar-bot`](./packages/bot) | Telegram bot with reminders, digests and per-user settings |
+
+## Development
+
+```bash
+pnpm install
+pnpm -r test        # 22 tests
+pnpm -r typecheck
+pnpm -r build
+```
+
+Node 20+ and pnpm 12 are required.
+
+## Contributing
+
+Issues and pull requests are welcome. Start with the [good first issues](https://github.com/abodjmal2004/econ-calendar/labels/good%20first%20issue), read [CONTRIBUTING.md](./CONTRIBUTING.md), and keep pull requests small and focused.
+
+Ideas that would help a lot:
+
+- More providers (Investing.com, Trading Economics, central bank calendars)
+- A web dashboard or an RSS feed
+- Weekly "what to watch" summary
+- Charts of actual vs forecast
+
+## License
+
+[MIT](./LICENSE) © Abd Alrahman Shohada

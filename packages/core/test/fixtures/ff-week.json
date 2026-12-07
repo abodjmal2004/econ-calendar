@@ -1,0 +1,130 @@
+[
+  {
+    "title": "BOE Gov Bailey Speaks",
+    "country": "GBP",
+    "date": "2026-12-07T04:15:00-05:00",
+    "impact": "Medium",
+    "forecast": "",
+    "previous": ""
+  },
+  {
+    "title": "ECB President-Designate Hernandez de Cos Speaks",
+    "country": "EUR",
+    "date": "2026-12-07T08:30:00-05:00",
+    "impact": "High",
+    "forecast": "",
+    "previous": ""
+  },
+  {
+    "title": "Cash Rate",
+    "country": "AUD",
+    "date": "2026-12-07T22:30:00-05:00",
+    "impact": "High",
+    "forecast": "4.85%",
+    "previous": "4.85%"
+  },
+  {
+    "title": "RBA Rate Statement",
+    "country": "AUD",
+    "date": "2026-12-07T22:30:00-05:00",
+    "impact": "High",
+    "forecast": "",
+    "previous": ""
+  },
+  {
+    "title": "RBA Press Conference",
+    "country": "AUD",
+    "date": "2026-12-07T23:30:00-05:00",
+    "impact": "High",
+    "forecast": "",
+    "previous": ""
+  },
+  {
+    "title": "Official Cash Rate",
+    "country": "NZD",
+    "date": "2026-12-08T20:00:00-05:00",
+    "impact": "High",
+    "forecast": "3.00%",
+    "previous": "2.75%"
+  },
+  {
+    "title": "RBNZ Monetary Policy Statement",
+    "country": "NZD",
+    "date": "2026-12-08T20:00:00-05:00",
+    "impact": "High",
+    "forecast": "",
+    "previous": ""
+  },
+  {
+    "title": "RBNZ Rate Statement",
+    "country": "NZD",
+    "date": "2026-12-08T20:00:00-05:00",
+    "impact": "High",
+    "forecast": "",
+    "previous": ""
+  },
+  {
+    "title": "RBNZ Press Conference",
+    "country": "NZD",
+    "date": "2026-12-08T21:00:00-05:00",
+    "impact": "High",
+    "forecast": "",
+    "previous": ""
+  },
+  {
+    "title": "ECB President Lagarde Speaks",
+    "country": "EUR",
+    "date": "2026-12-09T04:10:00-05:00",
+    "impact": "Medium",
+    "forecast": "",
+    "previous": ""
+  },
+  {
+    "title": "ANZ Job Advertisements m/m",
+    "country": "AUD",
+    "date": "2026-12-06T19:29:00-05:00",
+    "impact": "Low",
+    "forecast": "",
+    "previous": "2.2%"
+  },
+  {
+    "title": "ANZ Job Advertisements m/m",
+    "country": "AUD",
+    "date": "2026-12-06T19:30:00-05:00",
+    "impact": "Low",
+    "forecast": "",
+    "previous": "4.1%"
+  },
+  {
+    "title": "Leading Indicators",
+    "country": "JPY",
+    "date": "2026-12-07T00:00:00-05:00",
+    "impact": "Low",
+    "forecast": "117.0%",
+    "previous": "116.4%"
+  },
+  {
+    "title": "German Factory Orders m/m",
+    "country": "EUR",
+    "date": "2026-12-07T02:00:00-05:00",
+    "impact": "Low",
+    "forecast": "0.9%",
+    "previous": "4.4%"
+  },
+  {
+    "title": "Lloyds HPI m/m",
+    "country": "GBP",
+    "date": "2026-12-07T02:00:00-05:00",
+    "impact": "Low",
+    "forecast": "0.2%",
+    "previous": "-0.6%"
+  },
+  {
+    "title": "Italian Bank Holiday",
+    "country": "EUR",
+    "date": "2026-12-08T02:03:00-05:00",
+    "impact": "Holiday",
+    "forecast": "",
+    "previous": ""
+  }
+]

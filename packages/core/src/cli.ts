@@ -1,0 +1,271 @@
+import { writeFile } from 'node:fs/promises'
+import pc from 'picocolors'
+import { EconCalendar } from './calendar.js'
+import { formatEvents, formatEvent } from './format.js'
+import { toIcs } from './ics.js'
+import type { EconomicEvent, Impact } from './types.js'
+
+export const VERSION = '0.1.0'
+
+const IMPACTS: Impact[] = ['high', 'medium', 'low', 'holiday', 'unknown']
+
+const HELP = `econ-calendar — economic events for traders, straight from the terminal
+
+Usage:
+  econ-calendar [command] [options]
+
+Commands:
+  today                 Events for today (default)
+  tomorrow              Events for tomorrow
+  week                  Events for the next 7 days
+  next [count]          The next events from now (default 5)
+  ics [file]            Write the selection as an .ics calendar file
+  json                  Print the selection as JSON
+
+Options:
+  --impact <list>       high, medium, low, holiday (comma separated)
+  --currency <list>     USD, EUR, GBP ... (comma separated)
+  --search <text>       Filter by text in the event title
+  --tz <zone>           IANA timezone for display, e.g. Asia/Amman
+  --limit <n>           Maximum number of events
+  --json                Print JSON instead of text
+  --no-cache            Ignore the on-disk cache
+  --cache-dir <dir>     Where to keep the cache
+  --verbose             Log fetch details
+  --list-currencies     Print the currencies seen in the feed
+  -h, --help            Show this help
+  -V, --version         Show the version
+
+Examples:
+  econ-calendar today --impact high
+  econ-calendar week --currency USD,EUR --tz Asia/Amman
+  econ-calendar next 10 --json
+  econ-calendar ics week.ics week --impact high
+`
+
+interface Parsed {
+  command: string
+  args: string[]
+  impact?: Impact[]
+  currency?: string[]
+  search?: string
+  tz?: string
+  limit?: number
+  json: boolean
+  cache: boolean
+  cacheDir?: string
+  verbose: boolean
+  help: boolean
+  version: boolean
+  listCurrencies: boolean
+}
+
+class UsageError extends Error {}
+
+export function parseArgs(argv: string[]): Parsed {
+  const parsed: Parsed = { command: 'today', args: [], json: false, cache: true, verbose: false, help: false, version: false, listCurrencies: false }
+  const known = new Set(['today', 'tomorrow', 'week', 'next', 'ics', 'json'])
+  const positional: string[] = []
+
+  const value = (index: number, flag: string): string => {
+    const next = argv[index + 1]
+    if (next === undefined || next.startsWith('-')) throw new UsageError(`Missing value for ${flag}`)
+    return next
+  }
+
+  for (let i = 0; i < argv.length; i += 1) {
+    const arg = argv[i] ?? ''
+    switch (arg) {
+      case '-h':
+      case '--help':
+        parsed.help = true
+        break
+      case '-V':
+      case '--version':
+        parsed.version = true
+        break
+      case '--json':
+        parsed.json = true
+        break
+      case '--no-cache':
+        parsed.cache = false
+        break
+      case '--verbose':
+        parsed.verbose = true
+        break
+      case '--list-currencies':
+        parsed.listCurrencies = true
+        break
+      case '--impact': {
+        const list = value(i, arg).split(',').map(item => item.trim().toLowerCase())
+        i += 1
+        for (const item of list) {
+          if (!IMPACTS.includes(item as Impact)) throw new UsageError(`Unknown impact "${item}". Use ${IMPACTS.join(', ')}`)
+        }
+        parsed.impact = list as Impact[]
+        break
+      }
+      case '--currency': {
+        parsed.currency = value(i, arg).split(',').map(item => item.trim().toUpperCase()).filter(Boolean)
+        i += 1
+        break
+      }
+      case '--search':
+        parsed.search = value(i, arg)
+        i += 1
+        break
+      case '--tz':
+        parsed.tz = value(i, arg)
+        i += 1
+        break
+      case '--limit': {
+        const limit = Number(value(i, arg))
+        i += 1
+        if (!Number.isInteger(limit) || limit <= 0) throw new UsageError('--limit must be a positive integer')
+        parsed.limit = limit
+        break
+      }
+      case '--cache-dir':
+        parsed.cacheDir = value(i, arg)
+        i += 1
+        break
+      default:
+        if (arg.startsWith('-')) throw new UsageError(`Unknown option: ${arg}`)
+        positional.push(arg)
+    }
+  }
+
+  if (positional.length > 0 && known.has(positional[0] ?? '')) {
+    parsed.command = positional[0] ?? 'today'
+    parsed.args = positional.slice(1)
+  } else {
+    parsed.args = positional
+  }
+  return parsed
+}
+
+function selectEvents(all: EconomicEvent[], parsed: Parsed, now: Date): EconomicEvent[] {
+  const startOf = (offsetDays: number): Date => {
+    const date = new Date(now)
+    date.setHours(0, 0, 0, 0)
+    date.setDate(date.getDate() + offsetDays)
+    return date
+  }
+  let events: EconomicEvent[]
+  switch (parsed.command) {
+    case 'tomorrow': {
+      const from = startOf(1)
+      const to = startOf(2)
+      events = all.filter(event => {
+        const time = new Date(event.date).getTime()
+        return time >= from.getTime() && time < to.getTime()
+      })
+      break
+    }
+    case 'week':
+      events = all.filter(event => new Date(event.date).getTime() >= now.getTime() && new Date(event.date).getTime() < now.getTime() + 7 * 86_400_000)
+      break
+    case 'next':
+      events = all.filter(event => new Date(event.date).getTime() >= now.getTime())
+      break
+    case 'ics':
+    case 'json':
+      events = all.filter(event => new Date(event.date).getTime() >= now.getTime())
+      break
+    case 'today':
+    default: {
+      const from = startOf(0)
+      const to = startOf(1)
+      events = all.filter(event => {
+        const time = new Date(event.date).getTime()
+        return time >= from.getTime() && time < to.getTime()
+      })
+    }
+  }
+  return events
+}
+
+function applyFilters(events: EconomicEvent[], parsed: Parsed): EconomicEvent[] {
+  return events.filter(event => {
+    if (parsed.impact && parsed.impact.length > 0 && !parsed.impact.includes(event.impact)) return false
+    if (parsed.currency && parsed.currency.length > 0 && !parsed.currency.includes(event.currency)) return false
+    if (parsed.search && !event.title.toLowerCase().includes(parsed.search.toLowerCase())) return false
+    return true
+  })
+}
+
+export async function run(argv: string[], io = { out: (text: string) => process.stdout.write(text), err: (text: string) => process.stderr.write(text) }): Promise<number> {
+  let parsed: Parsed
+  try {
+    parsed = parseArgs(argv)
+  } catch (error) {
+    io.err(`${pc.red('error:')} ${(error as Error).message}\n`)
+    return 2
+  }
+  if (parsed.help) {
+    io.out(HELP)
+    return 0
+  }
+  if (parsed.version) {
+    io.out(`${VERSION}\n`)
+    return 0
+  }
+
+  const calendar = new EconCalendar({
+    dir: parsed.cacheDir,
+    disabled: !parsed.cache,
+    onDebug: parsed.verbose ? message => io.err(pc.dim(`${message}\n`)) : undefined
+  })
+
+  let all: EconomicEvent[]
+  try {
+    all = await calendar.all()
+  } catch (error) {
+    io.err(`${pc.red('error:')} could not load the calendar: ${(error as Error).message}\n`)
+    return 1
+  }
+
+  if (parsed.listCurrencies) {
+    const codes = [...new Set(all.map(event => event.currency))].sort()
+    io.out(`${codes.join(', ')}\n`)
+    return 0
+  }
+
+  const now = new Date()
+  let events = applyFilters(selectEvents(all, parsed, now), parsed)
+
+  if (parsed.command === 'next') {
+    const count = Number(parsed.args[0] ?? 5)
+    if (!Number.isInteger(count) || count <= 0) {
+      io.err(`${pc.red('error:')} next expects a positive integer\n`)
+      return 2
+    }
+    events = events.slice(0, count)
+  }
+  if (parsed.limit) events = events.slice(0, parsed.limit)
+
+  const options = { timeZone: parsed.tz }
+
+  if (parsed.command === 'ics') {
+    const file = parsed.args[0] ?? 'econ-calendar.ics'
+    await writeFile(file, toIcs(events, { calendarName: `Economic calendar (${parsed.command})` }), 'utf8')
+    io.out(`${pc.green('wrote')} ${events.length} events to ${file}\n`)
+    return 0
+  }
+
+  if (parsed.command === 'json' || parsed.json) {
+    io.out(`${JSON.stringify(events, null, 2)}\n`)
+    return 0
+  }
+
+  if (events.length === 0) {
+    io.out(`${pc.dim('No events matched your filters.')}\n`)
+    return 0
+  }
+  io.out(`${formatEvents(events, options)}\n`)
+  const high = events.filter(event => event.impact === 'high').length
+  io.out(`${pc.dim(`${events.length} events · ${high} high impact${parsed.tz ? ` · times in ${parsed.tz}` : ''}`)}\n`)
+  return 0
+}
+
+export { formatEvent }

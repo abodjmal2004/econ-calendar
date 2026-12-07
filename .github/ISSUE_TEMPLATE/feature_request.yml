@@ -1,0 +1,29 @@
+name: Feature request
+description: Suggest a provider, a filter, a command or a UI improvement
+labels: [enhancement]
+body:
+  - type: textarea
+    id: problem
+    attributes:
+      label: What problem does it solve?
+      description: Describe the trading or developer workflow that is painful today.
+    validations:
+      required: true
+  - type: textarea
+    id: proposal
+    attributes:
+      label: Proposed solution
+    validations:
+      required: true
+  - type: dropdown
+    id: area
+    attributes:
+      label: Area
+      options:
+        - Library / parser
+        - New data provider
+        - CLI
+        - Telegram bot
+        - Documentation
+    validations:
+      required: true
