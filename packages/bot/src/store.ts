@@ -2,7 +2,8 @@ import { mkdir, readFile, rename, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import type { Impact } from 'econ-calendar'
 
-export interface UserSettings {
+/** Settings shared by private chats, groups and channels. */
+export interface BotSettings {
   chatId: number
   language: 'ar' | 'en'
   timeZone: string
@@ -19,7 +20,17 @@ export interface UserSettings {
   /** Local hour (0-23) of the digest. */
   digestHour: number
   mutedUntil: number | null
+}
+
+export interface UserSettings extends BotSettings {
   createdAt: string
+}
+
+export interface ChannelSettings extends BotSettings {
+  title: string
+  type: 'channel' | 'group'
+  ownerId: number
+  addedAt: string
 }
 
 export interface GlobalSettings {
@@ -40,6 +51,7 @@ export interface AdminStats {
 export interface StoreData {
   version: 1
   users: Record<string, UserSettings>
+  channels: Record<string, ChannelSettings>
   admins: number[]
   banned: number[]
   global: GlobalSettings
@@ -50,10 +62,10 @@ export interface StoreData {
   digests: Record<string, string>
 }
 
-export function defaultSettings(chatId: number, timeZone: string, leadMinutes: number): UserSettings {
+export function defaultSettings(chatId: number, timeZone: string, leadMinutes: number, language: 'ar' | 'en' = 'en'): UserSettings {
   return {
     chatId,
-    language: 'en',
+    language,
     timeZone,
     impacts: ['high'],
     currencies: [],
@@ -74,6 +86,7 @@ function emptyStore(): StoreData {
   return {
     version: 1,
     users: {},
+    channels: {},
     admins: [],
     banned: [],
     global: defaultGlobal(),
@@ -97,6 +110,7 @@ export class UserStore {
         ...emptyStore(),
         ...raw,
         users: raw.users ?? {},
+        channels: raw.channels ?? {},
         sent: raw.sent ?? {},
         digests: raw.digests ?? {},
         admins: raw.admins ?? [],
@@ -118,10 +132,10 @@ export class UserStore {
     return this.data.users[String(chatId)]
   }
 
-  ensure(chatId: number, timeZone: string, leadMinutes: number): UserSettings {
+  ensure(chatId: number, timeZone: string, leadMinutes: number, language: 'ar' | 'en' = 'en'): UserSettings {
     const existing = this.get(chatId)
     if (existing) return existing
-    const settings = defaultSettings(chatId, timeZone, leadMinutes)
+    const settings = defaultSettings(chatId, timeZone, leadMinutes, language)
     this.data.users[String(chatId)] = settings
     this.data.stats.started += 1
     void this.save()
@@ -162,6 +176,54 @@ export class UserStore {
   async markDigest(chatId: number, day: string): Promise<void> {
     this.data.digests[String(chatId)] = day
     await this.save()
+  }
+
+  channel(chatId: number): ChannelSettings | undefined {
+    return this.data.channels[String(chatId)]
+  }
+
+  channels(): ChannelSettings[] {
+    return Object.values(this.data.channels)
+  }
+
+  async ensureChannel(chatId: number, ownerId: number, title: string, type: 'channel' | 'group', defaults: { timeZone: string; leadMinutes: number }): Promise<ChannelSettings> {
+    const existing = this.channel(chatId)
+    if (existing) {
+      if (existing.ownerId === ownerId) return existing
+      const updated = { ...existing, ownerId, title }
+      this.data.channels[String(chatId)] = updated
+      await this.save()
+      return updated
+    }
+    const settings: ChannelSettings = {
+      ...defaultSettings(chatId, defaults.timeZone, defaults.leadMinutes),
+      title,
+      type,
+      ownerId,
+      addedAt: new Date().toISOString()
+    }
+    this.data.channels[String(chatId)] = settings
+    await this.save()
+    return settings
+  }
+
+  async updateChannel(chatId: number, patch: Partial<ChannelSettings>): Promise<ChannelSettings | undefined> {
+    const current = this.channel(chatId)
+    if (!current) return undefined
+    const next = { ...current, ...patch, chatId }
+    this.data.channels[String(chatId)] = next
+    await this.save()
+    return next
+  }
+
+  async removeChannel(chatId: number): Promise<void> {
+    delete this.data.channels[String(chatId)]
+    await this.save()
+  }
+
+  /** Settings for any chat: private user, group or channel. */
+  settingsForChat(chatId: number): BotSettings | undefined {
+    return this.get(chatId) ?? this.channel(chatId)
   }
 
   isAdmin(chatId: number): boolean {
@@ -214,9 +276,10 @@ export class UserStore {
     this.data.stats.lastSeen[String(chatId)] = new Date().toISOString()
   }
 
-  summary(): { users: number; alertsOn: number; digestsOn: number; muted: number; admins: number; banned: number; arabic: number; started: number } {
+  summary(): { channels: number; users: number; alertsOn: number; digestsOn: number; muted: number; admins: number; banned: number; arabic: number; started: number } {
     const users = this.all()
     return {
+      channels: this.channels().length,
       users: users.length,
       alertsOn: users.filter(user => user.alertsEnabled).length,
       digestsOn: users.filter(user => user.digestEnabled).length,

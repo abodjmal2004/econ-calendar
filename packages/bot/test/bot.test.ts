@@ -38,6 +38,7 @@ const config: BotConfig = {
   allowedUsers: [],
   defaultLeadMinutes: 15,
   adminIds: [],
+  defaultLanguage: 'en',
   logLevel: 'error'
 }
 
@@ -96,8 +97,8 @@ describe('messages', () => {
   it('formats reminders with forecast and time', () => {
     const settings = defaultSettings(1, 'Asia/Amman', 15)
     const text = reminderText(event(), 15, settings)
-    expect(text).toContain('HIGH')
-    expect(text).toContain('15 min')
+    expect(text).toContain('USD')
+    expect(text).toContain('15 minutes')
     expect(text).toContain('Forecast: 0.3%')
     expect(text).toContain('Asia/Amman')
   })

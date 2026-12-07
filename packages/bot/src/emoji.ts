@@ -67,7 +67,7 @@ export const UNICODE_EMOJI: Record<EmojiKey, string> = {
   spark: '✨',
   fire: '🔥',
   shield: '🛡️',
-  arrow: '➜'
+  arrow: '➡️'
 }
 
 export type CustomEmojiMap = Partial<Record<EmojiKey, string>>

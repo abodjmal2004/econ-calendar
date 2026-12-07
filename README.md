@@ -97,10 +97,40 @@ cd packages/bot
 BOT_TOKEN=123456:ABC... DEFAULT_TZ=Asia/Amman pnpm start
 ```
 
+### Alerts that read like a trader wrote them
+
+Reminders are grouped per currency and per lead time, so three USD releases in the same minute arrive as one message instead of three:
+
+```text
+🚨 #تنبيه :
+
+💵 أخبار الدولار الأمريكي المهمة بعد 5 دقائق .. 🇺🇸
+
+🟥 Nonfarm Payrolls
+🟥 Unemployment Rate
+
+⬅️ بعد 5 دقائق .. 🔥
+🕒 التوقيت: 16:30 · Asia/Amman
+📊 التوقع: 180K · السابق: 150K
+```
+
+Every event card also starts with its local time (`🕒 16:30`), then impact, currency and title, so the schedule is readable at a glance. The Arabic UI is the default (`DEFAULT_LANGUAGE=ar`), and premium custom emoji can be enabled by dropping Telegram emoji ids into `data/emoji.json` — a ready set is included.
+
+### Channels and groups
+
+Add the bot as an **administrator** to any channel or group and it registers the chat for its owner automatically:
+
+1. Add `@your_bot` to the channel as an admin.
+2. The bot posts a welcome message in the channel and sends the owner a private message with a settings button.
+3. `/channels` lists every linked chat; each one has its own impact, currency, lead-time, timezone and language settings.
+
+Channel alerts are independent from personal alerts: pausing your own reminders does not pause the channel, and removing the bot from the channel unlinks it.
+
 | Command | What it does |
 | --- | --- |
 | `/today`, `/week`, `/next [n]` | List events in your timezone |
 | `/settings` | Inline keyboard with every switch |
+| `/channels` | Linked channels and groups, with per-chat settings |
 | `/alerts_on`, `/alerts_off` | Master switch for reminders |
 | `/digest 8`, `/digest off` | Daily digest at a local hour |
 | `/lead 5,15,30,60` | Minutes before the event |
@@ -144,7 +174,7 @@ Please respect the source's terms of service: keep the cache on (10 minutes by d
 | Package | Description |
 | --- | --- |
 | [`econ-calendar`](./packages/core) | Scraper, normalization, filters, ICS, formatter, CLI |
-| [`econ-calendar-bot`](./packages/bot) | Telegram bot with reminders, digests and per-user settings |
+| [`econ-calendar-bot`](./packages/bot) | Telegram bot with grouped alerts, digests, channels and per-chat settings |
 
 ## Release
 

@@ -54,7 +54,7 @@ describe('emoji', () => {
 describe('cards', () => {
   it('renders an event card with escaped title and values', () => {
     const card = eventCard(event(), settings)
-    expect(card).toContain('<b>HIGH</b>')
+    expect(card).toContain('<b>USD</b>')
     expect(card).toContain('<code>00:30</code>')
     expect(card).toContain('CPI m/m &lt;script&gt;')
     expect(card).toContain('f: <code>0.3%</code>')

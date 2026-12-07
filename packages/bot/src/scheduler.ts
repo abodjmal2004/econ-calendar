@@ -1,5 +1,5 @@
 import type { EconomicEvent, Impact } from 'econ-calendar'
-import type { UserSettings } from './store.js'
+import type { BotSettings } from './store.js'
 
 export interface DueReminder {
   event: EconomicEvent
@@ -8,7 +8,7 @@ export interface DueReminder {
 }
 
 /** Does an event pass the user's impact and currency filters? */
-export function matchesSettings(event: EconomicEvent, settings: UserSettings): boolean {
+export function matchesSettings(event: EconomicEvent, settings: BotSettings): boolean {
   if (!settings.impacts.includes(event.impact)) return false
   if (settings.currencies.length > 0 && !settings.currencies.includes(event.currency)) return false
   return true
@@ -24,7 +24,7 @@ export function reminderKey(event: EconomicEvent, lead: number): string {
  */
 export function dueReminders(
   events: EconomicEvent[],
-  settings: UserSettings,
+  settings: BotSettings,
   now: Date,
   wasSent: (key: string) => boolean,
   windowMs = 90_000
@@ -65,7 +65,7 @@ export function localHourMinute(date: Date, timeZone: string): { hour: number; m
  * Should the daily digest go out now? True once per local day, within a small
  * window after the configured hour so a restart does not spam users.
  */
-export function digestDue(settings: UserSettings, now: Date, lastDigestDay: string | undefined, windowMs = 5 * 60_000): boolean {
+export function digestDue(settings: BotSettings, now: Date, lastDigestDay: string | undefined, windowMs = 5 * 60_000): boolean {
   if (!settings.digestEnabled) return false
   if (settings.mutedUntil && settings.mutedUntil > now.getTime()) return false
   const day = localDay(now, settings.timeZone)
@@ -76,7 +76,7 @@ export function digestDue(settings: UserSettings, now: Date, lastDigestDay: stri
 }
 
 /** Events for the user's local day that pass their filters. */
-export function digestEvents(events: EconomicEvent[], settings: UserSettings, now: Date): EconomicEvent[] {
+export function digestEvents(events: EconomicEvent[], settings: BotSettings, now: Date): EconomicEvent[] {
   const day = localDay(now, settings.timeZone)
   return events
     .filter(event => matchesSettings(event, settings) && localDay(new Date(event.date), settings.timeZone) === day)

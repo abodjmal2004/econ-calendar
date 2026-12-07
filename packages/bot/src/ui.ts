@@ -3,7 +3,7 @@ import { formatTime, type EconomicEvent } from 'econ-calendar'
 import { emoji, impactEmoji, type CustomEmojiMap, type EmojiOptions } from './emoji.js'
 import { t } from './i18n.js'
 import { IMPACT_CHOICES, LEAD_CHOICES, localDay } from './scheduler.js'
-import type { UserSettings } from './store.js'
+import type { BotSettings } from './store.js'
 
 export const DIVIDER = '━━━━━━━━━━━━━━━━━━'
 export const THIN_DIVIDER = '┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄┄'
@@ -28,11 +28,11 @@ export function escapeHtml(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
-function options(settings: UserSettings, custom?: CustomEmojiMap): EmojiOptions {
+function options(settings: BotSettings, custom?: CustomEmojiMap): EmojiOptions {
   return { custom, html: true }
 }
 
-export function header(title: string, subtitle: string, settings: UserSettings, custom?: CustomEmojiMap): string {
+export function header(title: string, subtitle: string, settings: BotSettings, custom?: CustomEmojiMap): string {
   const e = options(settings, custom)
   return [
     `${emoji('spark', e)} <b>${escapeHtml(title)}</b>`,
@@ -40,48 +40,53 @@ export function header(title: string, subtitle: string, settings: UserSettings, 
   ].join('\n')
 }
 
-export function impactBadge(impact: string, settings: UserSettings, custom?: CustomEmojiMap): string {
+export function impactBadge(impact: string, settings: BotSettings, custom?: CustomEmojiMap): string {
   const label = impact === 'unknown' ? 'N/A' : impact.toUpperCase()
   return `${impactEmoji(impact, options(settings, custom))} <b>${label}</b>`
 }
 
-/** One event card: time, currency, title and values. */
-export function eventCard(event: EconomicEvent, settings: UserSettings, custom?: CustomEmojiMap): string {
+/** One event card: time first, then impact, currency and the title. */
+export function eventCard(event: EconomicEvent, settings: BotSettings, custom?: CustomEmojiMap): string {
   const e = options(settings, custom)
   const time = formatTime(event.date, { timeZone: settings.timeZone })
-  const badge = impactBadge(event.impact, settings, custom)
+  const badge = impactEmoji(event.impact, e)
   const values: string[] = []
-  if (event.forecast) values.push(`f: <code>${escapeHtml(event.forecast)}</code>`)
-  if (event.actual) values.push(`a: <code>${escapeHtml(event.actual)}</code>`)
-  if (event.previous) values.push(`p: <code>${escapeHtml(event.previous)}</code>`)
+  const fLabel = settings.language === 'ar' ? 'توقع' : 'f'
+  const pLabel = settings.language === 'ar' ? 'سابق' : 'p'
+  const aLabel = settings.language === 'ar' ? 'فعلي' : 'a'
+  if (event.forecast) values.push(`${fLabel}: <code>${escapeHtml(event.forecast)}</code>`)
+  if (event.actual) values.push(`${aLabel}: <code>${escapeHtml(event.actual)}</code>`)
+  if (event.previous) values.push(`${pLabel}: <code>${escapeHtml(event.previous)}</code>`)
   const lines = [
-    `${badge}  <code>${time}</code>  <b>${event.currency}</b>`,
-    `      ${escapeHtml(event.title)}`
+    `🕒 <code>${time}</code>  ${badge}  <b>${event.currency}</b>`,
+    `     <b>${escapeHtml(event.title)}</b>`
   ]
-  if (values.length > 0) lines.push(`      <i>${values.join('  ·  ')}</i>`)
+  if (values.length > 0) lines.push(`     <i>${values.join('  ·  ')}</i>`)
   return lines.join('\n')
 }
 
 /** Day header used between cards. */
-export function dayHeader(day: string, timeZone: string, settings: UserSettings, custom?: CustomEmojiMap): string {
+export function dayHeader(day: string, timeZone: string, settings: BotSettings, custom?: CustomEmojiMap): string {
   const e = options(settings, custom)
   const label = new Intl.DateTimeFormat('en-GB', { timeZone, weekday: 'long', day: 'numeric', month: 'short' }).format(new Date(`${day}T12:00:00Z`))
   return `${emoji('arrow', e)} <b>${escapeHtml(label)}</b>`
 }
 
-export function summary(events: EconomicEvent[], settings: UserSettings, custom?: CustomEmojiMap): string {
+export function summary(events: EconomicEvent[], settings: BotSettings, custom?: CustomEmojiMap): string {
   const e = options(settings, custom)
   const high = events.filter(event => event.impact === 'high').length
   const medium = events.filter(event => event.impact === 'medium').length
   const low = events.filter(event => event.impact === 'low').length
   return [
     THIN_DIVIDER,
-    `${emoji('chart', e)} <b>${events.length}</b> events · ${impactEmoji('high', e)} ${high} · ${impactEmoji('medium', e)} ${medium} · ${impactEmoji('low', e)} ${low}`,
+    settings.language === 'ar'
+      ? `${emoji('chart', e)} <b>${events.length}</b> خبر · ${impactEmoji('high', e)} ${high} قوي · ${impactEmoji('medium', e)} ${medium} متوسط · ${impactEmoji('low', e)} ${low} ضعيف`
+      : `${emoji('chart', e)} <b>${events.length}</b> events · ${impactEmoji('high', e)} ${high} · ${impactEmoji('medium', e)} ${medium} · ${impactEmoji('low', e)} ${low}`,
     `<i>${escapeHtml(settings.timeZone)}</i>`
   ].join('\n')
 }
 
-export function emptyState(settings: UserSettings, custom?: CustomEmojiMap): string {
+export function emptyState(settings: BotSettings, custom?: CustomEmojiMap): string {
   const e = options(settings, custom)
   return [
     `<blockquote>${emoji('mute', e)} ${escapeHtml(t(settings).noEvents)}</blockquote>`,
@@ -90,7 +95,7 @@ export function emptyState(settings: UserSettings, custom?: CustomEmojiMap): str
 }
 
 /** Render a list of events as cards grouped by local day. */
-export function renderList(events: EconomicEvent[], settings: UserSettings, title: string, custom?: CustomEmojiMap): string {
+export function renderList(events: EconomicEvent[], settings: BotSettings, title: string, custom?: CustomEmojiMap): string {
   if (events.length === 0) return `${header(title, t(settings).subtitleEmpty, settings, custom)}\n\n${emptyState(settings, custom)}`
   const blocks: string[] = [header(title, new Intl.DateTimeFormat('en-GB', { timeZone: settings.timeZone, day: 'numeric', month: 'short', year: 'numeric' }).format(new Date()), settings, custom), '']
   let current = ''
@@ -107,7 +112,7 @@ export function renderList(events: EconomicEvent[], settings: UserSettings, titl
 }
 
 /** Home screen. */
-export function menuText(settings: UserSettings, custom?: CustomEmojiMap, nextEvent?: EconomicEvent): string {
+export function menuText(settings: BotSettings, custom?: CustomEmojiMap, nextEvent?: EconomicEvent): string {
   const e = options(settings, custom)
   const lines = [
     `${emoji('fire', e)} <b>Econ Calendar</b>`,
@@ -133,7 +138,7 @@ export function menuText(settings: UserSettings, custom?: CustomEmojiMap, nextEv
   return lines.join('\n')
 }
 
-export function menuKeyboard(settings: UserSettings, custom?: CustomEmojiMap): InlineKeyboard {
+export function menuKeyboard(settings: BotSettings, custom?: CustomEmojiMap): InlineKeyboard {
   const e = options(settings, custom)
   const s = t(settings)
   return new InlineKeyboard()
@@ -143,11 +148,13 @@ export function menuKeyboard(settings: UserSettings, custom?: CustomEmojiMap): I
     .text(`${emoji('week', e)} ${s.buttonWeek}`, 'm:week')
     .text(`${emoji('next', e)} ${s.buttonNext}`, 'm:next')
     .row()
+    .text(`📣 ${settings.language === 'ar' ? 'القنوات' : 'Channels'}`, 'm:channels')
+    .row()
     .text(`${emoji('settings', e)} ${s.buttonSettings}`, 'm:settings')
     .text(`${emoji('info', e)} ${s.buttonAbout}`, 'm:about')
 }
 
-export function listKeyboard(settings: UserSettings, custom?: CustomEmojiMap): InlineKeyboard {
+export function listKeyboard(settings: BotSettings, custom?: CustomEmojiMap): InlineKeyboard {
   const e = options(settings, custom)
   const s = t(settings)
   return new InlineKeyboard()
@@ -158,7 +165,7 @@ export function listKeyboard(settings: UserSettings, custom?: CustomEmojiMap): I
     .text(`${emoji('back', e)} ${s.buttonMenu}`, 'm:menu')
 }
 
-export function settingsText(settings: UserSettings, custom?: CustomEmojiMap): string {
+export function settingsText(settings: BotSettings, custom?: CustomEmojiMap): string {
   const e = options(settings, custom)
   const s = t(settings)
   const muted = settings.mutedUntil && settings.mutedUntil > Date.now()
@@ -177,26 +184,26 @@ export function settingsText(settings: UserSettings, custom?: CustomEmojiMap): s
   ].join('\n')
 }
 
-export function settingsKeyboard(settings: UserSettings, custom?: CustomEmojiMap): InlineKeyboard {
+export function settingsKeyboard(settings: BotSettings, custom?: CustomEmojiMap, prefix: string = 's'): InlineKeyboard {
   const e = options(settings, custom)
   const s = t(settings)
   return new InlineKeyboard()
-    .text(`${settings.alertsEnabled ? emoji('bell', e) : emoji('bellOff', e)} ${s.buttonAlerts}`, 's:alerts')
-    .text(`${emoji('digest', e)} ${s.buttonDigest}`, 's:digest')
+    .text(`${settings.alertsEnabled ? emoji('bell', e) : emoji('bellOff', e)} ${s.buttonAlerts}`, `${prefix}:alerts`)
+    .text(`${emoji('digest', e)} ${s.buttonDigest}`, `${prefix}:digest`)
     .row()
-    .text(`${emoji('filter', e)} ${s.buttonImpact}`, 's:impact')
-    .text(`${emoji('globe', e)} ${s.buttonCurrencies}`, 's:cur')
+    .text(`${emoji('filter', e)} ${s.buttonImpact}`, `${prefix}:impact`)
+    .text(`${emoji('globe', e)} ${s.buttonCurrencies}`, `${prefix}:cur`)
     .row()
-    .text(`${emoji('clock', e)} ${s.buttonLead}`, 's:lead')
-    .text(`${emoji('language', e)} ${s.buttonLanguage}`, 's:lang')
+    .text(`${emoji('clock', e)} ${s.buttonLead}`, `${prefix}:lead`)
+    .text(`${emoji('language', e)} ${s.buttonLanguage}`, `${prefix}:lang`)
     .row()
-    .text(`${emoji('globe', e)} ${s.buttonTimezone}`, 's:tz')
-    .text(`${emoji('mute', e)} ${s.buttonMute}`, 's:mute')
+    .text(`${emoji('globe', e)} ${s.buttonTimezone}`, `${prefix}:tz`)
+    .text(`${emoji('mute', e)} ${s.buttonMute}`, `${prefix}:mute`)
     .row()
     .text(`${emoji('back', e)} ${s.buttonMenu}`, 'm:menu')
 }
 
-export function impactKeyboard(settings: UserSettings, custom?: CustomEmojiMap): InlineKeyboard {
+export function impactKeyboard(settings: BotSettings, custom?: CustomEmojiMap, prefix: string = 's'): InlineKeyboard {
   const e = options(settings, custom)
   const s = t(settings)
   const keyboard = new InlineKeyboard()
@@ -204,10 +211,10 @@ export function impactKeyboard(settings: UserSettings, custom?: CustomEmojiMap):
     const active = settings.impacts.includes(impact)
     keyboard.text(`${active ? emoji('check', e) : impactEmoji(impact, e)} ${impact}`, `s:impact:${impact}`).row()
   }
-  return keyboard.text(`${emoji('back', e)} ${s.buttonBack}`, 's:settings')
+  return keyboard.text(`${emoji('back', e)} ${s.buttonBack}`, `${prefix}:settings`)
 }
 
-export function leadKeyboard(settings: UserSettings, custom?: CustomEmojiMap): InlineKeyboard {
+export function leadKeyboard(settings: BotSettings, custom?: CustomEmojiMap, prefix: string = 's'): InlineKeyboard {
   const e = options(settings, custom)
   const s = t(settings)
   const keyboard = new InlineKeyboard()
@@ -215,10 +222,10 @@ export function leadKeyboard(settings: UserSettings, custom?: CustomEmojiMap): I
     const active = settings.alertLeadMinutes.includes(lead)
     keyboard.text(`${active ? emoji('check', e) : emoji('clock', e)} ${lead}m`, `s:lead:${lead}`)
   }
-  return keyboard.row().text(`${emoji('back', e)} ${s.buttonBack}`, 's:settings')
+  return keyboard.row().text(`${emoji('back', e)} ${s.buttonBack}`, `${prefix}:settings`)
 }
 
-export function currencyKeyboard(settings: UserSettings, currencies: string[], custom?: CustomEmojiMap): InlineKeyboard {
+export function currencyKeyboard(settings: BotSettings, currencies: string[], custom?: CustomEmojiMap, prefix: string = 's'): InlineKeyboard {
   const e = options(settings, custom)
   const s = t(settings)
   const keyboard = new InlineKeyboard()
@@ -229,12 +236,12 @@ export function currencyKeyboard(settings: UserSettings, currencies: string[], c
     if (index % 3 === 2) keyboard.row()
   })
   keyboard.row()
-    .text(`${settings.currencies.length === 0 ? emoji('check', e) : ''}${s.allCurrencies}`, 's:cur:all')
-    .text(`${emoji('back', e)} ${s.buttonBack}`, 's:settings')
+    .text(`${settings.currencies.length === 0 ? emoji('check', e) : ''}${s.allCurrencies}`, `${prefix}:cur:all`)
+    .text(`${emoji('back', e)} ${s.buttonBack}`, `${prefix}:settings`)
   return keyboard
 }
 
-export function digestKeyboard(settings: UserSettings, custom?: CustomEmojiMap): InlineKeyboard {
+export function digestKeyboard(settings: BotSettings, custom?: CustomEmojiMap, prefix: string = 's'): InlineKeyboard {
   const e = options(settings, custom)
   const s = t(settings)
   const keyboard = new InlineKeyboard()
@@ -245,11 +252,11 @@ export function digestKeyboard(settings: UserSettings, custom?: CustomEmojiMap):
   })
   return keyboard
     .row()
-    .text(`${settings.digestEnabled ? emoji('cross', e) : emoji('check', e)} ${s.disableDigest}`, 's:digest:off')
-    .text(`${emoji('back', e)} ${s.buttonBack}`, 's:settings')
+    .text(`${settings.digestEnabled ? emoji('cross', e) : emoji('check', e)} ${s.disableDigest}`, `${prefix}:digest:off`)
+    .text(`${emoji('back', e)} ${s.buttonBack}`, `${prefix}:settings`)
 }
 
-export function timezoneKeyboard(settings: UserSettings, custom?: CustomEmojiMap): InlineKeyboard {
+export function timezoneKeyboard(settings: BotSettings, custom?: CustomEmojiMap, prefix: string = 's'): InlineKeyboard {
   const e = options(settings, custom)
   const s = t(settings)
   const keyboard = new InlineKeyboard()
@@ -260,31 +267,31 @@ export function timezoneKeyboard(settings: UserSettings, custom?: CustomEmojiMap
   })
   return keyboard
     .row()
-    .text(`${emoji('back', e)} ${s.buttonBack}`, 's:settings')
+    .text(`${emoji('back', e)} ${s.buttonBack}`, `${prefix}:settings`)
 }
 
-export function languageKeyboard(settings: UserSettings, custom?: CustomEmojiMap): InlineKeyboard {
+export function languageKeyboard(settings: BotSettings, custom?: CustomEmojiMap, prefix: string = 's'): InlineKeyboard {
   const e = options(settings, custom)
   return new InlineKeyboard()
-    .text(`${settings.language === 'ar' ? emoji('check', e) : ''} العربية`, 's:lang:ar')
-    .text(`${settings.language === 'en' ? emoji('check', e) : ''} English`, 's:lang:en')
+    .text(`${settings.language === 'ar' ? emoji('check', e) : ''} العربية`, `${prefix}:lang:ar`)
+    .text(`${settings.language === 'en' ? emoji('check', e) : ''} English`, `${prefix}:lang:en`)
     .row()
-    .text(`${emoji('back', e)} ${t(settings).buttonBack}`, 's:settings')
+    .text(`${emoji('back', e)} ${t(settings).buttonBack}`, `${prefix}:settings`)
 }
 
-export function muteKeyboard(settings: UserSettings, custom?: CustomEmojiMap): InlineKeyboard {
+export function muteKeyboard(settings: BotSettings, custom?: CustomEmojiMap, prefix: string = 's'): InlineKeyboard {
   const e = options(settings, custom)
   const s = t(settings)
   return new InlineKeyboard()
-    .text(`${emoji('mute', e)} 30m`, 's:mute:30')
-    .text(`${emoji('mute', e)} 1h`, 's:mute:60')
-    .text(`${emoji('mute', e)} 4h`, 's:mute:240')
+    .text(`${emoji('mute', e)} 30m`, `${prefix}:mute:30`)
+    .text(`${emoji('mute', e)} 1h`, `${prefix}:mute:60`)
+    .text(`${emoji('mute', e)} 4h`, `${prefix}:mute:240`)
     .row()
-    .text(`${emoji('bell', e)} ${s.unmuteButton}`, 's:mute:off')
-    .text(`${emoji('back', e)} ${s.buttonBack}`, 's:settings')
+    .text(`${emoji('bell', e)} ${s.unmuteButton}`, `${prefix}:mute:off`)
+    .text(`${emoji('back', e)} ${s.buttonBack}`, `${prefix}:settings`)
 }
 
-export function aboutText(settings: UserSettings, custom?: CustomEmojiMap): string {
+export function aboutText(settings: BotSettings, custom?: CustomEmojiMap): string {
   const e = options(settings, custom)
   const s = t(settings)
   return [
@@ -299,7 +306,7 @@ export function aboutText(settings: UserSettings, custom?: CustomEmojiMap): stri
   ].join('\n')
 }
 
-export function aboutKeyboard(settings: UserSettings, custom?: CustomEmojiMap): InlineKeyboard {
+export function aboutKeyboard(settings: BotSettings, custom?: CustomEmojiMap): InlineKeyboard {
   const e = options(settings, custom)
   return new InlineKeyboard().text(`${emoji('back', e)} ${t(settings).buttonMenu}`, 'm:menu')
 }

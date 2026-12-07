@@ -14,6 +14,8 @@ export interface BotConfig {
   defaultLeadMinutes: number
   /** Telegram ids that can open the admin panel. */
   adminIds: number[]
+  /** Default interface language for new users and channels. */
+  defaultLanguage: 'ar' | 'en'
   logLevel: 'debug' | 'info' | 'warn' | 'error'
 }
 
@@ -39,6 +41,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): BotConfig {
     allowedUsers: numberList(env.ALLOWED_USERS),
     defaultLeadMinutes: Number(env.DEFAULT_LEAD_MINUTES ?? 15),
     adminIds: numberList(env.ADMIN_IDS),
+    defaultLanguage: env.DEFAULT_LANGUAGE === 'en' ? 'en' : 'ar',
     logLevel: (env.LOG_LEVEL as BotConfig['logLevel']) ?? 'info'
   }
 }

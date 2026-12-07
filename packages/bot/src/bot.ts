@@ -5,7 +5,8 @@ import { isValidTimeZone } from './config.js'
 import { emoji, parseCustomEmoji, type CustomEmojiMap } from './emoji.js'
 import { t, type Language } from './i18n.js'
 import { digestEvents, IMPACT_CHOICES, LEAD_CHOICES, localDay } from './scheduler.js'
-import { UserStore, type UserSettings } from './store.js'
+import { channelWelcome, formatAlertGroup } from './alerts.js'
+import { UserStore, type BotSettings, type ChannelSettings, type UserSettings } from './store.js'
 import {
   adminKeyboard,
   adminText,
@@ -106,12 +107,12 @@ export function createBot(deps: BotDeps): BotLike {
     await ctx.reply(text, { ...HTML, reply_markup: keyboard })
   }
 
-  const menu = async (ctx: Context, settings: UserSettings): Promise<void> => {
+  const menu = async (ctx: Context, settings: BotSettings): Promise<void> => {
     const next = (await calendar.next(1))[0]
     await view(ctx, menuText(settings, custom, next), menuKeyboard(settings, custom))
   }
 
-  const settingsView = async (ctx: Context, settings: UserSettings): Promise<void> => {
+  const settingsView = async (ctx: Context, settings: BotSettings): Promise<void> => {
     await view(ctx, settingsText(settings, custom), settingsKeyboard(settings, custom))
   }
 
@@ -124,7 +125,7 @@ export function createBot(deps: BotDeps): BotLike {
     }
   }
 
-  const eventsFor = async (settings: UserSettings, range: 'today' | 'tomorrow' | 'week' | 'next', count = 5): Promise<EconomicEvent[]> => {
+  const eventsFor = async (settings: BotSettings, range: 'today' | 'tomorrow' | 'week' | 'next', count = 5): Promise<EconomicEvent[]> => {
     let events: EconomicEvent[]
     if (range === 'week') {
       events = await calendar.upcoming(7)
@@ -142,12 +143,12 @@ export function createBot(deps: BotDeps): BotLike {
     return events.filter(event => settings.impacts.includes(event.impact))
   }
 
-  const titleFor = (settings: UserSettings, range: 'today' | 'tomorrow' | 'week' | 'next'): string => {
+  const titleFor = (settings: BotSettings, range: 'today' | 'tomorrow' | 'week' | 'next'): string => {
     const s = t(settings)
     return range === 'today' ? s.todayTitle : range === 'tomorrow' ? s.tomorrowTitle : range === 'week' ? s.weekTitle : s.nextTitle
   }
 
-  const showRange = async (ctx: Context, settings: UserSettings, range: 'today' | 'tomorrow' | 'week' | 'next'): Promise<void> => {
+  const showRange = async (ctx: Context, settings: BotSettings, range: 'today' | 'tomorrow' | 'week' | 'next'): Promise<void> => {
     await ctx.replyWithChatAction('typing')
     const events = await eventsFor(settings, range)
     await view(ctx, renderList(events, settings, titleFor(settings, range), custom), listKeyboard(settings, custom))
@@ -314,73 +315,156 @@ export function createBot(deps: BotDeps): BotLike {
     await ctx.reply(t(settings).alertsOff, HTML)
   })
 
+  // ---- Channels and groups -------------------------------------------------
+
+  const channelsKeyboard = (userId: number): InlineKeyboard => {
+    const keyboard = new InlineKeyboard()
+    const channels = store.channels().filter(channel => channel.ownerId === userId || store.isAdmin(userId))
+    for (const channel of channels) {
+      const icon = channel.type === 'channel' ? '📣' : '👥'
+      const state = channel.alertsEnabled ? '🔔' : '🔕'
+      keyboard.text(`${icon} ${state} ${channel.title}`.slice(0, 60), `cs:${channel.chatId}:settings`).row()
+    }
+    return keyboard
+  }
+
+  const channelsView = async (ctx: Context, userId: number): Promise<void> => {
+    const mine = store.channels().filter(channel => channel.ownerId === userId || store.isAdmin(userId))
+    const text = mine.length === 0
+      ? '📣 <b>القنوات والجروبات</b>\n\nما في قناة مربوطة بعد.\n\n1️⃣ أضف البوت كـ<b>أدمن</b> في قناتك أو جروبك.\n2️⃣ رح يبعتلك البوت رسالة فيها زر الإعدادات.\n\nمن هناك بتختار العملات، قوة الأخبار، ووقت التنبيه.'
+      : `📣 <b>القنوات والجروبات</b>\n\nعندك <b>${mine.length}</b> قناة مربوطة. اختار وحدة لتعديل إعداداتها:`
+    await ctx.reply(text, { ...HTML, reply_markup: channelsKeyboard(userId) })
+  }
+
+  bot.command('channels', async ctx => {
+    const settings = settingsFor(ctx)
+    if (!settings || !ctx.from) return
+    await channelsView(ctx, ctx.from.id)
+  })
+
+  bot.on('my_chat_member', async ctx => {
+    const update = ctx.myChatMember
+    const chat = update.chat
+    if (chat.type !== 'channel' && chat.type !== 'group' && chat.type !== 'supergroup') return
+    const from = update.from
+    const status = update.new_chat_member.status
+
+    if (status === 'administrator' || (status === 'member' && chat.type !== 'channel')) {
+      const existing = store.channel(chat.id)
+      if (existing && existing.ownerId === from.id) return
+      const type: 'channel' | 'group' = chat.type === 'channel' ? 'channel' : 'group'
+      const title = chat.title ?? (type === 'channel' ? 'قناة' : 'جروب')
+      await store.ensureChannel(chat.id, from.id, title, type, {
+        timeZone: config.defaultTimeZone,
+        leadMinutes: config.defaultLeadMinutes
+      })
+      if (!existing) await store.updateChannel(chat.id, { language: config.defaultLanguage })
+      await bot.api.sendMessage(chat.id, channelWelcome(title, config.defaultLanguage), HTML).catch(() => undefined)
+      await bot.api.sendMessage(
+        from.id,
+        `✅ تم ربط <b>${escapeHtml(title)}</b> بالبوت.\n\nمن هلق رح تنبّه القناة قبل الأخبار القوية.\nاضغط لتعديل الإعدادات:`,
+        { ...HTML, reply_markup: new InlineKeyboard().text('⚙️ إعدادات القناة', `cs:${chat.id}:settings`) }
+      ).catch(() => undefined)
+      return
+    }
+
+    if (status === 'left' || status === 'kicked') {
+      const existing = store.channel(chat.id)
+      if (existing && existing.ownerId === from.id) {
+        await store.removeChannel(chat.id)
+        await bot.api.sendMessage(from.id, `🗑️ تم فصل <b>${escapeHtml(chat.title ?? '')}</b> عن البوت.`, HTML).catch(() => undefined)
+      }
+    }
+  })
+
   // ---- Buttons -------------------------------------------------------------
 
-  bot.callbackQuery(/^m:(menu|today|tomorrow|week|next|settings|about)$/, async ctx => {
+  bot.callbackQuery(/^m:(menu|today|tomorrow|week|next|settings|about|channels)$/, async ctx => {
     const settings = settingsFor(ctx)
     if (!settings) return ctx.answerCallbackQuery().catch(() => undefined)
     await ctx.answerCallbackQuery().catch(() => undefined)
     const action = ctx.match[1]
     if (action === 'menu') return menu(ctx, settings)
+    if (action === 'channels') return channelsView(ctx, ctx.from!.id)
     if (action === 'settings') return settingsView(ctx, settings)
     if (action === 'about') return view(ctx, aboutText(settings, custom), aboutKeyboard(settings, custom))
     return showRange(ctx, settings, action as 'today' | 'tomorrow' | 'week' | 'next')
   })
 
-  bot.callbackQuery(/^s:(alerts|digest|impact|lead|cur|lang|tz|mute|settings)(?::([^:]+))?$/, async ctx => {
-    const settings = settingsFor(ctx)
-    if (!settings) return ctx.answerCallbackQuery().catch(() => undefined)
-    const action = ctx.match[1] ?? ''
-    const value = ctx.match[2]
+  /** Persist a settings patch for a private user, group or channel. */
+  const save = async (settings: BotSettings, patch: Partial<BotSettings>): Promise<BotSettings> => {
+    if (store.channel(settings.chatId)) {
+      return (await store.updateChannel(settings.chatId, patch as Partial<ChannelSettings>)) ?? settings
+    }
+    return (await store.update(settings.chatId, patch)) ?? settings
+  }
+
+  const settingsPanel = async (ctx: Context, settings: BotSettings, prefix: string): Promise<void> => {
+    const header = store.channel(settings.chatId)
+      ? `📣 <b>${escapeHtml(channelTitle(settings as ChannelSettings))}</b>\n\n`
+      : ''
+    await view(ctx, header + settingsText(settings, custom), settingsKeyboard(settings, custom, prefix))
+  }
+
+  const channelTitle = (channel: ChannelSettings): string => channel.title
+
+  const handleSettings = async (ctx: Context, settings: BotSettings, prefix: string, action: string, value?: string): Promise<void> => {
     const s = t(settings)
+    const kb = { custom, prefix }
 
     if (action === 'settings') {
       await ctx.answerCallbackQuery().catch(() => undefined)
-      return settingsView(ctx, settings)
+      return settingsPanel(ctx, settings, prefix)
     }
 
     if (action === 'alerts') {
-      const updated = await store.update(settings.chatId, { alertsEnabled: !settings.alertsEnabled })
-      await toast(ctx, updated?.alertsEnabled ? s.alertsOn : s.alertsOff)
-      return settingsView(ctx, updated ?? settings)
+      const updated = await save(settings, { alertsEnabled: !settings.alertsEnabled })
+      await toast(ctx, updated.alertsEnabled ? s.alertsOn : s.alertsOff)
+      return settingsPanel(ctx, updated, prefix)
     }
 
     if (action === 'digest') {
       if (!value) {
         await ctx.answerCallbackQuery().catch(() => undefined)
-        return view(ctx, `${emoji('digest', { custom, html: true })} <b>${escapeHtml(s.labelDigest)}</b>\n<blockquote>${escapeHtml(s.chooseDigestHour)}</blockquote>`, digestKeyboard(settings, custom))
+        return view(ctx, `${emoji('digest', { custom, html: true })} <b>${escapeHtml(s.labelDigest)}</b>\n<blockquote>${escapeHtml(s.chooseDigestHour)}</blockquote>`, digestKeyboard(settings, custom, prefix))
       }
       if (value === 'off') {
-        const updated = await store.update(settings.chatId, { digestEnabled: false })
+        const updated = await save(settings, { digestEnabled: false })
         await toast(ctx, s.digestOff)
-        return settingsView(ctx, updated ?? settings)
+        return settingsPanel(ctx, updated, prefix)
       }
       const hour = Number(value)
-      const updated = await store.update(settings.chatId, { digestEnabled: true, digestHour: hour })
+      const updated = await save(settings, { digestEnabled: true, digestHour: hour })
       await toast(ctx, s.digestOn(hour))
-      return settingsView(ctx, updated ?? settings)
+      return settingsPanel(ctx, updated, prefix)
     }
 
     if (action === 'impact') {
       if (!value) {
         await ctx.answerCallbackQuery().catch(() => undefined)
-        return view(ctx, `${emoji('filter', { custom, html: true })} <b>${escapeHtml(s.labelImpact)}</b>\n<blockquote>${escapeHtml(s.chooseImpact)}</blockquote>`, impactKeyboard(settings, custom))
+        return view(ctx, `${emoji('filter', { custom, html: true })} <b>${escapeHtml(s.labelImpact)}</b>\n<blockquote>${escapeHtml(s.chooseImpact)}</blockquote>`, impactKeyboard(settings, custom, prefix))
       }
-      if (!(IMPACT_CHOICES as string[]).includes(value)) return ctx.answerCallbackQuery().catch(() => undefined)
+      if (!(IMPACT_CHOICES as string[]).includes(value)) {
+        await ctx.answerCallbackQuery().catch(() => undefined)
+        return
+      }
       const impact = value as Impact
       const impacts = settings.impacts.includes(impact) ? settings.impacts.filter(item => item !== impact) : [...settings.impacts, impact]
-      const updated = await store.update(settings.chatId, { impacts })
+      const updated = await save(settings, { impacts })
       await toast(ctx, s.impactsSaved(impacts.join(', ') || '—'))
-      return view(ctx, `${emoji('filter', { custom, html: true })} <b>${escapeHtml(s.labelImpact)}</b>\n<blockquote>${escapeHtml(s.chooseImpact)}</blockquote>`, impactKeyboard(updated ?? settings, custom))
+      return view(ctx, `${emoji('filter', { custom, html: true })} <b>${escapeHtml(s.labelImpact)}</b>\n<blockquote>${escapeHtml(s.chooseImpact)}</blockquote>`, impactKeyboard(updated, custom, prefix))
     }
 
     if (action === 'lead') {
       if (!value) {
         await ctx.answerCallbackQuery().catch(() => undefined)
-        return view(ctx, `${emoji('clock', { custom, html: true })} <b>${escapeHtml(s.labelLead)}</b>\n<blockquote>${escapeHtml(s.chooseLead)}</blockquote>`, leadKeyboard(settings, custom))
+        return view(ctx, `${emoji('clock', { custom, html: true })} <b>${escapeHtml(s.labelLead)}</b>\n<blockquote>${escapeHtml(s.chooseLead)}</blockquote>`, leadKeyboard(settings, custom, prefix))
       }
       const lead = Number(value)
-      if (!LEAD_CHOICES.includes(lead)) return ctx.answerCallbackQuery().catch(() => undefined)
+      if (!LEAD_CHOICES.includes(lead)) {
+        await ctx.answerCallbackQuery().catch(() => undefined)
+        return
+      }
       const leads = settings.alertLeadMinutes.includes(lead)
         ? settings.alertLeadMinutes.filter(item => item !== lead)
         : [...settings.alertLeadMinutes, lead].sort((a, b) => a - b)
@@ -388,9 +472,9 @@ export function createBot(deps: BotDeps): BotLike {
         await toast(ctx, s.usageLead)
         return
       }
-      const updated = await store.update(settings.chatId, { alertLeadMinutes: leads })
+      const updated = await save(settings, { alertLeadMinutes: leads })
       await toast(ctx, s.leadSaved(leads.join(', ')))
-      return view(ctx, `${emoji('clock', { custom, html: true })} <b>${escapeHtml(s.labelLead)}</b>\n<blockquote>${escapeHtml(s.chooseLead)}</blockquote>`, leadKeyboard(updated ?? settings, custom))
+      return view(ctx, `${emoji('clock', { custom, html: true })} <b>${escapeHtml(s.labelLead)}</b>\n<blockquote>${escapeHtml(s.chooseLead)}</blockquote>`, leadKeyboard(updated, custom, prefix))
     }
 
     if (action === 'cur') {
@@ -400,7 +484,7 @@ export function createBot(deps: BotDeps): BotLike {
         return view(
           ctx,
           `${emoji('globe', { custom, html: true })} <b>${escapeHtml(s.labelCurrencies)}</b>\n<blockquote>${escapeHtml(s.currenciesSaved(settings.currencies.join(', ')))}</blockquote>`,
-          currencyKeyboard(settings, available, custom)
+          currencyKeyboard(settings, available, custom, prefix)
         )
       }
       const currencies =
@@ -409,59 +493,74 @@ export function createBot(deps: BotDeps): BotLike {
           : settings.currencies.includes(value)
             ? settings.currencies.filter(item => item !== value)
             : [...settings.currencies, value].sort()
-      const updated = await store.update(settings.chatId, { currencies })
+      const updated = await save(settings, { currencies })
       await toast(ctx, s.currenciesSaved(currencies.join(', ')))
       return view(
         ctx,
         `${emoji('globe', { custom, html: true })} <b>${escapeHtml(s.labelCurrencies)}</b>\n<blockquote>${escapeHtml(s.currenciesSaved(currencies.join(', ')))}</blockquote>`,
-        currencyKeyboard(updated ?? settings, available, custom)
+        currencyKeyboard(updated, available, custom, prefix)
       )
     }
 
     if (action === 'lang') {
       if (!value) {
         await ctx.answerCallbackQuery().catch(() => undefined)
-        return view(ctx, t(settings).chooseLanguage, languageKeyboard(settings, custom))
+        return view(ctx, t(settings).chooseLanguage, languageKeyboard(settings, custom, prefix))
       }
       const language = value === 'ar' ? 'ar' : 'en'
-      const updated = await store.update(settings.chatId, { language })
+      const updated = await save(settings, { language })
       await toast(ctx, t({ language }).languageSaved)
-      return settingsView(ctx, updated ?? settings)
+      return settingsPanel(ctx, updated, prefix)
     }
 
     if (action === 'tz') {
       if (!value) {
         await ctx.answerCallbackQuery().catch(() => undefined)
-        return view(ctx, `${emoji('globe', { custom, html: true })} <b>${escapeHtml(s.labelTimezone)}</b>\n<blockquote>${escapeHtml(s.chooseTimezoneHint)}</blockquote>`, timezoneKeyboard(settings, custom))
+        return view(ctx, `${emoji('globe', { custom, html: true })} <b>${escapeHtml(s.labelTimezone)}</b>\n<blockquote>${escapeHtml(s.chooseTimezoneHint)}</blockquote>`, timezoneKeyboard(settings, custom, prefix))
       }
       if (!isValidTimeZone(value)) {
         await toast(ctx, s.timezoneInvalid)
         return
       }
-      const updated = await store.update(settings.chatId, { timeZone: value })
+      const updated = await save(settings, { timeZone: value })
       await toast(ctx, s.timezoneSaved(value))
-      return settingsView(ctx, updated ?? settings)
+      return settingsPanel(ctx, updated, prefix)
     }
 
     if (action === 'mute') {
       if (!value) {
         await ctx.answerCallbackQuery().catch(() => undefined)
-        return view(ctx, `${emoji('mute', { custom, html: true })} <b>${escapeHtml(s.buttonMute)}</b>`, muteKeyboard(settings, custom))
+        return view(ctx, `${emoji('mute', { custom, html: true })} <b>${escapeHtml(s.buttonMute)}</b>`, muteKeyboard(settings, custom, prefix))
       }
       if (value === 'off') {
-        const updated = await store.update(settings.chatId, { mutedUntil: null })
+        const updated = await save(settings, { mutedUntil: null })
         await toast(ctx, s.unmuted)
-        return settingsView(ctx, updated ?? settings)
+        return settingsPanel(ctx, updated, prefix)
       }
       const minutes = Number(value)
-      const updated = await store.update(settings.chatId, { mutedUntil: Date.now() + minutes * 60_000 })
+      const updated = await save(settings, { mutedUntil: Date.now() + minutes * 60_000 })
       await toast(ctx, s.muted(minutes))
-      return settingsView(ctx, updated ?? settings)
+      return settingsPanel(ctx, updated, prefix)
     }
 
-    return ctx.answerCallbackQuery().catch(() => undefined)
+    await ctx.answerCallbackQuery().catch(() => undefined)
+  }
+
+  bot.callbackQuery(/^s:(alerts|digest|impact|lead|cur|lang|tz|mute|settings)(?::([^:]+))?$/, async ctx => {
+    const settings = settingsFor(ctx)
+    if (!settings) return ctx.answerCallbackQuery().catch(() => undefined)
+    return handleSettings(ctx, settings, 's', ctx.match[1] ?? '', ctx.match[2])
   })
 
+  bot.callbackQuery(/^cs:(-?\d+):(alerts|digest|impact|lead|cur|lang|tz|settings)(?::([^:]+))?$/, async ctx => {
+    if (!ctx.from) return ctx.answerCallbackQuery().catch(() => undefined)
+    const chatId = Number(ctx.match[1])
+    const channel = store.channel(chatId)
+    if (!channel || (channel.ownerId !== ctx.from.id && !store.isAdmin(ctx.from.id))) {
+      return ctx.answerCallbackQuery({ text: '⛔️', show_alert: false }).catch(() => undefined)
+    }
+    return handleSettings(ctx, channel, `cs:${chatId}`, ctx.match[2] ?? '', ctx.match[3])
+  })
   // ---- Admin ---------------------------------------------------------------
 
   const isAdmin = (ctx: Context): boolean => ctx.from !== undefined && store.isAdmin(ctx.from.id)
@@ -687,7 +786,7 @@ export function createBot(deps: BotDeps): BotLike {
       await ctx.answerCallbackQuery({ text: 'تم تحديث الكاش' }).catch(() => undefined)
       return adminPanel(ctx)
     }
-    return ctx.answerCallbackQuery().catch(() => undefined)
+    await ctx.answerCallbackQuery().catch(() => undefined)
   })
 
   bot.on('message:text', async ctx => {
@@ -716,21 +815,11 @@ export function createBot(deps: BotDeps): BotLike {
 }
 
 /** Message text for a reminder. */
-export function reminderText(event: EconomicEvent, lead: number, settings: UserSettings, custom?: CustomEmojiMap): string {
-  const e = { custom, html: true }
-  const values = [event.forecast ? `Forecast: ${event.forecast}` : null, event.previous ? `Previous: ${event.previous}` : null].filter(Boolean).join(' · ')
-  return [
-    `${emoji('bell', e)} <b>${lead} min</b> — ${escapeHtml(t(settings).nextRelease)}`,
-    eventCard(event, settings, custom),
-    values ? `<blockquote>${escapeHtml(values)}</blockquote>` : '',
-    `<i>${escapeHtml(settings.timeZone)}</i>`
-  ]
-    .filter(Boolean)
-    .join('\n')
+export function reminderText(event: EconomicEvent, lead: number, settings: BotSettings, _custom?: CustomEmojiMap): string {
+  return formatAlertGroup({ currency: event.currency, lead, events: [event] }, settings)
 }
 
-/** Text for the daily digest. */
-export function digestText(events: EconomicEvent[], settings: UserSettings, now: Date, custom?: CustomEmojiMap): string {
+export function digestText(events: EconomicEvent[], settings: BotSettings, now: Date, custom?: CustomEmojiMap): string {
   const day = localDay(now, settings.timeZone)
   return renderList(events, settings, t(settings).digestTitle(day), custom)
 }

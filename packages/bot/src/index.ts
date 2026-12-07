@@ -3,9 +3,10 @@ import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { EconCalendar, type EconomicEvent } from 'econ-calendar'
 import { createBot, digestText, reminderText, type BotLike } from './bot.js'
+import { formatAlertGroup } from './alerts.js'
 import { loadConfig, type BotConfig } from './config.js'
 import { parseCustomEmoji, type CustomEmojiMap } from './emoji.js'
-import { digestDue, digestEvents, dueReminders } from './scheduler.js'
+import { digestDue, digestEvents, dueReminders, type DueReminder } from './scheduler.js'
 import { UserStore } from './store.js'
 
 export function createLogger(level: BotConfig['logLevel']) {
@@ -37,17 +38,27 @@ export async function runTick(deps: {
   let digests = 0
 
   const global = deps.store.global()
-  for (const settings of deps.store.all()) {
-    if (deps.store.isBanned(settings.chatId)) continue
+  // Private users first, then every linked group or channel.
+  for (const settings of [...deps.store.all(), ...deps.store.channels()]) {
+    const isChannel = deps.store.channel(settings.chatId) !== undefined
+    if (!isChannel && deps.store.isBanned(settings.chatId)) continue
     const due = global.alertsEnabled
       ? dueReminders(events, settings, now, key => deps.store.wasSent(key), deps.config.alertWindowMs)
       : []
     if (due.length > 0) {
       const sent: string[] = []
+      // One message per currency and lead time, like "USD news in 5 minutes".
+      const groups = new Map<string, DueReminder[]>()
       for (const item of due) {
+        const key = `${item.event.currency}:${item.lead}`
+        groups.set(key, [...(groups.get(key) ?? []), item])
+      }
+      for (const items of groups.values()) {
+        const first = items[0]!
+        const events = items.map(item => item.event).filter((event, index, list) => list.findIndex(other => other.id === event.id) === index)
         try {
-          await send(settings.chatId, reminderText(item.event, item.lead, settings))
-          sent.push(item.key)
+          await send(settings.chatId, formatAlertGroup({ currency: first.event.currency, lead: first.lead, events }, settings))
+          sent.push(...items.map(item => item.key))
           reminders += 1
         } catch (error) {
           console.error(`reminder failed for ${settings.chatId}: ${(error as Error).message}`)

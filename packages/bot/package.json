@@ -1,6 +1,6 @@
 {
   "name": "econ-calendar-bot",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Telegram bot that alerts you before high-impact economic events (ForexFactory data) with daily digests, filters and per-user settings.",
   "license": "MIT",
   "type": "module",
