@@ -33,4 +33,4 @@ jobs:
       - run: pnpm -r test
       - name: Smoke test the CLI
         working-directory: packages/core
-        run: node dist/bin.js --list-checks
+        run: node dist/bin.js --help
