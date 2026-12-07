@@ -146,6 +146,10 @@ Please respect the source's terms of service: keep the cache on (10 minutes by d
 | [`econ-calendar`](./packages/core) | Scraper, normalization, filters, ICS, formatter, CLI |
 | [`econ-calendar-bot`](./packages/bot) | Telegram bot with reminders, digests and per-user settings |
 
+## Release
+
+Releases are automated: push a `v*` tag and the [release workflow](./.github/workflows/release.yml) publishes to npm with provenance. The one-time npm setup is described in [docs/RELEASING.md](./docs/RELEASING.md).
+
 ## Development
 
 ```bash
