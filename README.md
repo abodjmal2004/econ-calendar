@@ -149,6 +149,7 @@ docker compose up -d
 ```
 
 ## Data source
+For saved ForexFactory pages, see the [HTML parser contract and offline example](docs/html-parser.md).
 
 ForexFactory has no public API. This project reads the same weekly JSON feed that powers their embeddable calendar (`nfs.faireconomy.media`), plus a parser for their classic `calendar__row` HTML table that you can point at a saved page or a proxy. Both parsers live in [`packages/core/src/providers/forexfactory.ts`](./packages/core/src/providers/forexfactory.ts) and are covered by tests against real fixtures.
 
