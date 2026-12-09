@@ -1,3 +1,5 @@
+<p align="center"><img src="assets/banner.png" alt="econ-calendar" width="100%"></p>
+
 # econ-calendar
 
 Economic calendar for traders: a typed TypeScript library that scrapes ForexFactory into clean, timezone-aware events, plus a Telegram bot that warns you **before** the release.
