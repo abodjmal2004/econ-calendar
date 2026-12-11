@@ -3,6 +3,7 @@ import pc from 'picocolors'
 import { EconCalendar } from './calendar.js'
 import { formatEvents, formatEvent } from './format.js'
 import { toIcs } from './ics.js'
+import { toCsv } from './csv.js'
 import type { EconomicEvent, Impact } from './types.js'
 
 export const VERSION = '0.1.1'
@@ -29,6 +30,7 @@ Options:
   --tz <zone>           IANA timezone for display, e.g. Asia/Amman
   --limit <n>           Maximum number of events
   --json                Print JSON instead of text
+  --format csv          Print the selected events as CSV
   --no-cache            Ignore the on-disk cache
   --cache-dir <dir>     Where to keep the cache
   --verbose             Log fetch details
@@ -52,6 +54,7 @@ interface Parsed {
   tz?: string
   limit?: number
   json: boolean
+  csv?: boolean
   cache: boolean
   cacheDir?: string
   verbose: boolean
@@ -86,6 +89,11 @@ export function parseArgs(argv: string[]): Parsed {
         break
       case '--json':
         parsed.json = true
+        break
+      case '--format':
+        if (value(i, arg) !== 'csv') throw new UsageError('--format expects csv')
+        i += 1
+        parsed.csv = true
         break
       case '--no-cache':
         parsed.cache = false
@@ -140,6 +148,9 @@ export function parseArgs(argv: string[]): Parsed {
     parsed.args = positional.slice(1)
   } else {
     parsed.args = positional
+  }
+  if (parsed.csv && (parsed.json || parsed.command === 'ics' || parsed.command === 'json' || parsed.listCurrencies)) {
+    throw new UsageError('--format csv cannot be combined with another output mode')
   }
   return parsed
 }
@@ -255,6 +266,11 @@ export async function run(argv: string[], io = { out: (text: string) => process.
 
   if (parsed.command === 'json' || parsed.json) {
     io.out(`${JSON.stringify(events, null, 2)}\n`)
+    return 0
+  }
+
+  if (parsed.csv) {
+    io.out(toCsv(events, parsed.tz))
     return 0
   }
 
