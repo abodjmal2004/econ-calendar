@@ -4,6 +4,18 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.3.0] - 2026-12-12
+
+### Added
+
+- CLI `--format csv` on `today`, `tomorrow`, `week` and `next`: export the filtered selection as spreadsheet-ready CSV, with dates and times in the display timezone, RFC 4180 quoting and empty fields for missing figures. Contributed by [@BernardoCarvajal](https://github.com/BernardoCarvajal) in #15.
+
+## [0.2.0] - 2026-12-07
+
+### Added
+
+- Grouped per-currency alerts, channel/group support and pre-release reminders in the Telegram bot.
+
 ## [0.1.1] - 2026-12-07
 
 ### Added
