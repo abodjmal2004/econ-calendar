@@ -80,6 +80,7 @@ econ-calendar tomorrow
 econ-calendar week --impact high
 econ-calendar next 10 --currency USD,EUR --tz Asia/Amman
 econ-calendar today --json           # machine readable
+econ-calendar week --format csv --tz America/Santiago > events.csv
 econ-calendar ics week.ics week      # importable calendar file
 econ-calendar --list-currencies
 ```
