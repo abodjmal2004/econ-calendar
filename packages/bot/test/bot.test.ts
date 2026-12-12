@@ -168,6 +168,28 @@ describe('runTick', () => {
     expect(sent).toHaveLength(1)
   })
 
+  it('records the last channel alert and stays silent while the channel is paused', async () => {
+    const store = new UserStore(join(await mkdtemp(join(tmpdir(), 'econ-tick-')), 'store.json'))
+    await store.load()
+    await store.ensureChannel(-1001, 42, 'Gold Signals', 'channel', { timeZone: 'UTC', leadMinutes: 15 })
+    const sentTo: number[] = []
+    const calendar = { all: async () => [event()] } as unknown as EconCalendar
+    const bot = { api: { sendMessage: async (chat: number) => { sentTo.push(chat) } } } as unknown as BotLike
+
+    await store.setChannelPaused(-1001, true)
+    const pausedTick = await runTick({ bot, store, calendar, config, now: NOW })
+    expect(pausedTick.reminders).toBe(0)
+    expect(sentTo).toEqual([])
+    expect(store.channel(-1001)?.lastAlertAt).toBeNull()
+    expect(store.channels()).toHaveLength(1)
+
+    await store.setChannelPaused(-1001, false)
+    const tick = await runTick({ bot, store, calendar, config, now: NOW })
+    expect(tick.reminders).toBe(1)
+    expect(sentTo).toEqual([-1001])
+    expect(store.channel(-1001)?.lastAlertAt).toBe(NOW.toISOString())
+  })
+
   it('sends the digest to users who enabled it', async () => {
     const store = new UserStore(join(await mkdtemp(join(tmpdir(), 'econ-digest-')), 'store.json'))
     await store.load()

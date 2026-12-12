@@ -1,6 +1,6 @@
 import { InlineKeyboard } from 'grammy'
 import { emoji, type CustomEmojiMap } from './emoji.js'
-import type { UserSettings } from './store.js'
+import type { ChannelSettings, UserSettings } from './store.js'
 import { UserStore } from './store.js'
 
 export const USERS_PER_PAGE = 8
@@ -11,6 +11,19 @@ const B = (key: Parameters<typeof emoji>[0], custom?: CustomEmojiMap) => emoji(k
 
 function line(label: string, value: string | number): string {
   return `${label} <b>${value}</b>`
+}
+
+function escapeHtml(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+/** ISO timestamp as "YYYY-MM-DD HH:MM" (UTC), or an em dash when never delivered. */
+function formatWhen(iso: string | null): string {
+  return iso ? iso.slice(0, 16).replace('T', ' ') : '—'
+}
+
+function sortedChannels(store: UserStore): ChannelSettings[] {
+  return [...store.channels()].sort((a, b) => b.addedAt.localeCompare(a.addedAt) || b.chatId - a.chatId)
 }
 
 /** Full admin dashboard text. */
@@ -34,6 +47,9 @@ export function adminText(store: UserStore, custom?: CustomEmojiMap, uptimeSecon
     '━━━━━━━━━━━━━━━━━━',
     `${E('globe', custom)} <b>القنوات والجروبات</b>`,
     line('مربوطة:', stats.channels),
+    line('التنبيهات مفعّلة:', stats.channelAlertsOn),
+    line('موقوفة مؤقتًا:', stats.channelsPaused),
+    line('آخر تنبيه:', formatWhen(stats.lastChannelAlertAt)),
     '━━━━━━━━━━━━━━━━━━',
     `${E('settings', custom)} <b>الحالة العامة</b>`,
     `التنبيهات: ${global.alertsEnabled ? '✅ عاملة' : '⛔️ متوقفة'} · الملخص: ${global.digestEnabled ? '✅ عامل' : '⛔️ متوقف'}`,
@@ -53,7 +69,9 @@ export function adminKeyboard(custom?: CustomEmojiMap): InlineKeyboard {
     .text(`${B('bell', custom)} بث رسالة`, 'a:broadcast')
     .text(`${B('settings', custom)} الميزات العامة`, 'a:features')
     .row()
+    .text(`${B('globe', custom)} القنوات`, 'a:channels')
     .text(`${B('cross', custom)} المحظورون`, 'a:banned')
+    .row()
     .text(`${B('shield', custom)} صحة النظام`, 'a:health')
     .row()
     .text(`${B('back', custom)} إغلاق`, 'a:close')
@@ -202,4 +220,36 @@ export async function broadcast(
 export function bannedText(store: UserStore): string {
   const banned = store.banned()
   return [`⛔️ <b>المحظورون</b> (${banned.length})`, '', ...banned.map(id => `• <code>${id}</code>`)].join('\n')
+}
+
+export function channelsText(store: UserStore, custom?: CustomEmojiMap): string {
+  const stats = store.channelStats()
+  const channels = sortedChannels(store)
+  return [
+    `${E('globe', custom)} <b>القنوات والجروبات</b> (${stats.total})`,
+    `<blockquote>إيقاف القناة مؤقتًا من المشرف يوقف التنبيهات فيها بدون حذفها أو تغيير إعدادات مالكها.</blockquote>`,
+    '',
+    line('التنبيهات مفعّلة:', stats.alertsOn),
+    line('موقوفة مؤقتًا:', stats.paused),
+    line('آخر تنبيه:', formatWhen(stats.lastAlertAt)),
+    '',
+    ...channels.map(channel => {
+      const icon = channel.type === 'channel' ? '📣' : '👥'
+      const bell = channel.alertsEnabled && !channel.paused ? '🔔' : '🔕'
+      const paused = channel.paused ? ' · ⏸️ موقوفة مؤقتًا' : ''
+      return `• ${icon} <b>${escapeHtml(channel.title)}</b> · ${bell}${paused} · آخر تنبيه: ${formatWhen(channel.lastAlertAt)} · <code>${channel.chatId}</code>`
+    }),
+    channels.length === 0 ? '<i>لا توجد قنوات مربوطة بعد.</i>' : ''
+  ].join('\n')
+}
+
+/** One pause/resume switch per linked channel; toggling keeps the channel linked. */
+export function channelsKeyboard(store: UserStore, custom?: CustomEmojiMap): InlineKeyboard {
+  const keyboard = new InlineKeyboard()
+  for (const channel of sortedChannels(store)) {
+    const action = channel.paused ? '▶️ استئناف' : '⏸️ إيقاف مؤقت'
+    keyboard.text(`${action} · ${channel.title}`.slice(0, 60), `a:chanpause:${channel.chatId}`).row()
+  }
+  keyboard.text(`${B('back', custom)} رجوع`, 'a:panel')
+  return keyboard
 }

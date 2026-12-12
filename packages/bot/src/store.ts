@@ -31,6 +31,10 @@ export interface ChannelSettings extends BotSettings {
   type: 'channel' | 'group'
   ownerId: number
   addedAt: string
+  /** Admin switch: when on, the bot stays silent in this chat without unlinking it. */
+  paused: boolean
+  /** ISO timestamp of the last alert delivered to this chat, or null if none yet. */
+  lastAlertAt: string | null
 }
 
 export interface GlobalSettings {
@@ -110,7 +114,10 @@ export class UserStore {
         ...emptyStore(),
         ...raw,
         users: raw.users ?? {},
-        channels: raw.channels ?? {},
+        // Channels stored before paused/lastAlertAt existed get the defaults.
+        channels: Object.fromEntries(
+          Object.entries(raw.channels ?? {}).map(([id, channel]) => [id, { ...channel, paused: channel.paused ?? false, lastAlertAt: channel.lastAlertAt ?? null }])
+        ),
         sent: raw.sent ?? {},
         digests: raw.digests ?? {},
         admins: raw.admins ?? [],
@@ -200,7 +207,9 @@ export class UserStore {
       title,
       type,
       ownerId,
-      addedAt: new Date().toISOString()
+      addedAt: new Date().toISOString(),
+      paused: false,
+      lastAlertAt: null
     }
     this.data.channels[String(chatId)] = settings
     await this.save()
@@ -219,6 +228,32 @@ export class UserStore {
   async removeChannel(chatId: number): Promise<void> {
     delete this.data.channels[String(chatId)]
     await this.save()
+  }
+
+  /** Pause or resume a channel from the admin panel, keeping its own settings intact. */
+  async setChannelPaused(chatId: number, paused: boolean): Promise<ChannelSettings | undefined> {
+    return this.updateChannel(chatId, { paused })
+  }
+
+  /** Record that an alert was just delivered to this channel. */
+  async markChannelAlert(chatId: number, at: Date = new Date()): Promise<ChannelSettings | undefined> {
+    return this.updateChannel(chatId, { lastAlertAt: at.toISOString() })
+  }
+
+  /** Channel aggregates for the admin panel: totals, alerts effectively on, pauses, latest delivery. */
+  channelStats(): { total: number; alertsOn: number; paused: number; lastAlertAt: string | null } {
+    const channels = this.channels()
+    let lastAlertAt: string | null = null
+    for (const channel of channels) {
+      if (channel.lastAlertAt && (!lastAlertAt || channel.lastAlertAt > lastAlertAt)) lastAlertAt = channel.lastAlertAt
+    }
+    return {
+      total: channels.length,
+      // A paused channel receives nothing, so it does not count as alerts-on.
+      alertsOn: channels.filter(channel => channel.alertsEnabled && !channel.paused).length,
+      paused: channels.filter(channel => channel.paused).length,
+      lastAlertAt
+    }
   }
 
   /** Settings for any chat: private user, group or channel. */
@@ -276,10 +311,27 @@ export class UserStore {
     this.data.stats.lastSeen[String(chatId)] = new Date().toISOString()
   }
 
-  summary(): { channels: number; users: number; alertsOn: number; digestsOn: number; muted: number; admins: number; banned: number; arabic: number; started: number } {
+  summary(): {
+    channels: number
+    channelAlertsOn: number
+    channelsPaused: number
+    lastChannelAlertAt: string | null
+    users: number
+    alertsOn: number
+    digestsOn: number
+    muted: number
+    admins: number
+    banned: number
+    arabic: number
+    started: number
+  } {
     const users = this.all()
+    const channelStats = this.channelStats()
     return {
-      channels: this.channels().length,
+      channels: channelStats.total,
+      channelAlertsOn: channelStats.alertsOn,
+      channelsPaused: channelStats.paused,
+      lastChannelAlertAt: channelStats.lastAlertAt,
       users: users.length,
       alertsOn: users.filter(user => user.alertsEnabled).length,
       digestsOn: users.filter(user => user.digestEnabled).length,
