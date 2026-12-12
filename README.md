@@ -2,7 +2,7 @@
 
 # econ-calendar
 
-Economic calendar for traders: a typed TypeScript library that scrapes ForexFactory into clean, timezone-aware events, plus a Telegram bot that warns you **before** the release.
+Economic calendar for traders: a typed TypeScript library that scrapes ForexFactory (and, opt-in, Investing.com) into clean, timezone-aware events, plus a Telegram bot that warns you **before** the release.
 
 [![CI](https://github.com/abodjmal2004/econ-calendar/actions/workflows/ci.yml/badge.svg)](https://github.com/abodjmal2004/econ-calendar/actions/workflows/ci.yml)
 [![npm](https://img.shields.io/npm/v/econ-calendar.svg)](https://www.npmjs.com/package/econ-calendar)
@@ -156,6 +156,29 @@ For saved ForexFactory pages, see the [HTML parser contract and offline example]
 
 ForexFactory has no public API. This project reads the same weekly JSON feed that powers their embeddable calendar (`nfs.faireconomy.media`), plus a parser for their classic `calendar__row` HTML table that you can point at a saved page or a proxy. Both parsers live in [`packages/core/src/providers/forexfactory.ts`](./packages/core/src/providers/forexfactory.ts) and are covered by tests against real fixtures.
 
+### Investing.com (opt-in provider)
+
+Investing.com publishes a richer calendar with actual values and revised figures. The provider in [`packages/core/src/providers/investing.ts`](./packages/core/src/providers/investing.ts) reads its classic calendar table markup (`tr.js-event-item` rows) and returns the same normalized events: UTC ISO times, impact mapped from the volatility bulls (or the "Volatility Expected" label), forecast/previous/actual, country, and a link to the event page. When a previous figure was revised, the displayed (revised) value is what `previous` holds.
+
+Investing.com has no public API for this calendar and fronts the page with Cloudflare, so a plain fetch often returns a 403 or a JavaScript challenge, depending on the region. Three ways to feed it are supported:
+
+- a saved HTML snapshot: `new InvestingProvider({ snapshot })`, or the standalone `parseInvestingHtml(html)` with no network request at all
+- your own proxy or mirror: `new InvestingProvider({ url })`
+- a `loadHtml` callback if you fetch the page some other way (for example from a browser)
+
+```ts
+import { readFile } from 'node:fs/promises'
+import { EconCalendar, InvestingProvider } from 'econ-calendar'
+
+const snapshot = await readFile('./investing-calendar.html', 'utf8')
+const calendar = new EconCalendar({ provider: new InvestingProvider({ snapshot }) })
+const events = await calendar.events({ impact: ['high'], currencies: ['USD'] })
+```
+
+Times in a snapshot are wall-clock times in the timezone the page was rendered in. Investing.com varies that by region, so pass `timeZone` when your snapshot was not rendered in `America/New_York` (the default): `new InvestingProvider({ snapshot, timeZone: 'Europe/London' })`.
+
+The data comes from the [Investing.com economic calendar](https://www.investing.com/economic-calendar) and is subject to the [Investing.com Terms and Conditions](https://www.investing.com/terms-and-conditions). Use it for your own analysis, keep the cache on (10 minutes by default), do not hammer the endpoint, and do not redistribute the data commercially. If Investing.com changes its markup, the parser returns fewer or no events instead of throwing; compare your snapshot with the [test fixture](./packages/core/test/fixtures/investing.html) before assuming there were no scheduled events.
+
 Want another source? Implement `CalendarProvider` and pass it in:
 
 ```ts
@@ -188,7 +211,7 @@ Releases are automated: push a `v*` tag and the [release workflow](./.github/wor
 
 ```bash
 pnpm install
-pnpm -r test        # 22 tests
+pnpm -r test        # 56 tests
 pnpm -r typecheck
 pnpm -r build
 ```
@@ -201,7 +224,7 @@ Issues and pull requests are welcome. Start with the [good first issues](https:/
 
 Ideas that would help a lot:
 
-- More providers (Investing.com, Trading Economics, central bank calendars)
+- More providers (Trading Economics, central bank calendars)
 - A web dashboard or an RSS feed
 - Weekly "what to watch" summary
 - Charts of actual vs forecast

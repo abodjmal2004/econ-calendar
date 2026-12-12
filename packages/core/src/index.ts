@@ -12,4 +12,16 @@ export {
   parseForexFactoryHtml,
   parseForexFactoryJson
 } from './providers/forexfactory.js'
+export {
+  INVESTING_CALENDAR_PAGE,
+  INVESTING_COM_SOURCE,
+  INVESTING_DEFAULT_TIME_ZONE,
+  INVESTING_ECONOMIC_CALENDAR_URL,
+  INVESTING_SOURCE,
+  InvestingComProvider,
+  InvestingProvider,
+  parseInvestingComHtml,
+  parseInvestingHtml
+} from './providers/investing.js'
+export type { InvestingHtmlOptions, InvestingOptions, InvestingProviderOptions } from './providers/investing.js'
 export type { CalendarProvider, CacheOptions, EconCalendarOptions, EconomicEvent, EventQuery, Impact, ProviderContext } from './types.js'
