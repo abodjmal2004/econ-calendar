@@ -1,6 +1,7 @@
 export { EconCalendar, filterEvents, groupByDay, startOfDay } from './calendar.js'
 export { fetchText, DEFAULT_USER_AGENT } from './http.js'
 export { toIcs, toIcsDate } from './ics.js'
+export { toRss, toRssDate } from './rss.js'
 export { formatCountdown, formatDayLabel, formatEvent, formatEvents, formatReminder, formatTime } from './format.js'
 export { cleanText, impactWeight, makeEventId, parseImpact, toUtcIso, zonedTimeToUtc } from './normalize.js'
 export { CURRENCY_COUNTRIES, flagFor, iconFor, IMPACT_ICONS } from './countries.js'
