@@ -1,4 +1,6 @@
-import { writeFile } from 'node:fs/promises'
+import { readFile, writeFile } from 'node:fs/promises'
+import { homedir } from 'node:os'
+import { join } from 'node:path'
 import pc from 'picocolors'
 import { EconCalendar } from './calendar.js'
 import { formatEvents, formatEvent } from './format.js'
@@ -64,6 +66,94 @@ interface Parsed {
 }
 
 class UsageError extends Error {}
+
+export interface Config {
+  tz?: string
+  impact?: Impact[]
+  currency?: string[]
+  search?: string
+  limit?: number
+}
+
+interface ConfigOptions {
+  cwd?: string
+  home?: string
+}
+
+const CONFIG_FILES = ['econ-calendar.config.json', '.econ-calendarrc']
+
+function configList(value: unknown, key: string): string[] {
+  if (typeof value === 'string') return value.split(',').map(item => item.trim()).filter(Boolean)
+  if (Array.isArray(value) && value.every(item => typeof item === 'string')) return value
+  throw new UsageError(`"${key}" in the config file must be a string or an array of strings`)
+}
+
+function parseConfig(text: string, file: string): Config {
+  let data: unknown
+  try {
+    data = JSON.parse(text)
+  } catch (error) {
+    throw new UsageError(`Invalid JSON in ${file}: ${(error as Error).message}`)
+  }
+  if (typeof data !== 'object' || data === null || Array.isArray(data)) {
+    throw new UsageError(`${file} must contain a JSON object`)
+  }
+  const record = data as Record<string, unknown>
+  const config: Config = {}
+  if (record.tz !== undefined) {
+    if (typeof record.tz !== 'string') throw new UsageError(`"tz" in ${file} must be a string`)
+    config.tz = record.tz
+  }
+  if (record.impact !== undefined) config.impact = configList(record.impact, 'impact') as Impact[]
+  if (record.currency !== undefined) config.currency = configList(record.currency, 'currency')
+  if (record.search !== undefined) {
+    if (typeof record.search !== 'string') throw new UsageError(`"search" in ${file} must be a string`)
+    config.search = record.search
+  }
+  if (record.limit !== undefined) {
+    if (typeof record.limit !== 'number' || !Number.isInteger(record.limit) || record.limit <= 0) {
+      throw new UsageError(`"limit" in ${file} must be a positive integer`)
+    }
+    config.limit = record.limit
+  }
+  return config
+}
+
+async function readConfigFile(dir: string): Promise<Config | undefined> {
+  for (const name of CONFIG_FILES) {
+    const file = join(dir, name)
+    try {
+      return parseConfig(await readFile(file, 'utf8'), file)
+    } catch (error) {
+      if ((error as NodeJS.ErrnoException).code === 'ENOENT') continue
+      throw error
+    }
+  }
+  return undefined
+}
+
+/** Read the first config file in each directory, with the current directory overriding home. */
+export async function loadConfig(options: ConfigOptions = {}): Promise<Config> {
+  const cwd = options.cwd ?? process.cwd()
+  const home = options.home ?? homedir()
+  const dirs = cwd === home ? [cwd] : [home, cwd]
+  let config: Config = {}
+  for (const dir of dirs) {
+    const fromFile = await readConfigFile(dir)
+    if (fromFile) config = { ...config, ...fromFile }
+  }
+  return config
+}
+
+export function configToArgs(config: Config): string[] {
+  const args: string[] = []
+  if (config.tz !== undefined) args.push('--tz', config.tz)
+  if (config.impact && config.impact.length > 0) args.push('--impact', config.impact.join(','))
+  if (config.currency && config.currency.length > 0) args.push('--currency', config.currency.join(','))
+  if (config.search !== undefined) args.push('--search', config.search)
+  if (config.limit !== undefined) args.push('--limit', String(config.limit))
+  return args
+}
 
 export function parseArgs(argv: string[]): Parsed {
   const parsed: Parsed = { command: 'today', args: [], json: false, cache: true, verbose: false, help: false, version: false, listCurrencies: false }
@@ -205,10 +295,11 @@ function applyFilters(events: EconomicEvent[], parsed: Parsed): EconomicEvent[] 
   })
 }
 
-export async function run(argv: string[], io = { out: (text: string) => process.stdout.write(text), err: (text: string) => process.stderr.write(text) }): Promise<number> {
+export async function run(argv: string[], io = { out: (text: string) => process.stdout.write(text), err: (text: string) => process.stderr.write(text) }, configOptions: ConfigOptions = {}): Promise<number> {
   let parsed: Parsed
   try {
-    parsed = parseArgs(argv)
+    const config = await loadConfig(configOptions)
+    parsed = parseArgs([...configToArgs(config), ...argv])
   } catch (error) {
     io.err(`${pc.red('error:')} ${(error as Error).message}\n`)
     return 2

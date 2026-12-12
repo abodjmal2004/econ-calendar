@@ -91,6 +91,33 @@ Exit codes: `0` success, `1` fetch failure, `2` bad usage. Useful in scripts:
 econ-calendar today --impact high --limit 1 | head -3 || notify-send "No high impact news"
 ```
 
+### Configuration file
+
+Put the options you use every day in `econ-calendar.config.json` (or `.econ-calendarrc`) instead of repeating them on every run. The CLI reads both files, in this order:
+
+1. Your home directory.
+2. The current directory, which overrides the home file.
+
+Within one directory `econ-calendar.config.json` wins if both files exist. CLI flags always override the file.
+
+```json
+{
+  "tz": "Asia/Amman",
+  "impact": ["high", "medium"],
+  "currency": ["USD", "EUR"],
+  "search": "CPI",
+  "limit": 10
+}
+```
+
+| Key | Type | Description |
+| --- | --- | --- |
+| `tz` | string | IANA timezone for display, e.g. `Asia/Amman` |
+| `impact` | string[] or comma separated string | Impact levels to keep |
+| `currency` | string[] or comma separated string | Currency codes to keep |
+| `search` | string | Free-text filter over the event title |
+| `limit` | positive integer | Maximum number of events |
+
 ## Telegram bot
 
 A ready-made bot lives in [`packages/bot`](./packages/bot). It sends a reminder N minutes before each release, a daily digest, and answers `/today`, `/week`, `/next`.
