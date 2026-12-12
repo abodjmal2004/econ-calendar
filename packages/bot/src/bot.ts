@@ -4,7 +4,7 @@ import type { BotConfig } from './config.js'
 import { isValidTimeZone } from './config.js'
 import { emoji, parseCustomEmoji, type CustomEmojiMap } from './emoji.js'
 import { t, type Language } from './i18n.js'
-import { digestEvents, IMPACT_CHOICES, LEAD_CHOICES, localDay } from './scheduler.js'
+import { digestEvents, IMPACT_CHOICES, LEAD_CHOICES, localDay, surpriseFor } from './scheduler.js'
 import { channelWelcome, formatAlertGroup } from './alerts.js'
 import { UserStore, type BotSettings, type ChannelSettings, type UserSettings } from './store.js'
 import {
@@ -203,6 +203,20 @@ export function createBot(deps: BotDeps): BotLike {
     await ctx.reply(t(settings).alertsOff, HTML)
   })
 
+  bot.command('results_on', async ctx => {
+    const settings = settingsFor(ctx)
+    if (!settings) return
+    await store.update(settings.chatId, { resultsEnabled: true })
+    await ctx.reply(t(settings).resultsOn, HTML)
+  })
+
+  bot.command('results_off', async ctx => {
+    const settings = settingsFor(ctx)
+    if (!settings) return
+    await store.update(settings.chatId, { resultsEnabled: false })
+    await ctx.reply(t(settings).resultsOff, HTML)
+  })
+
   bot.command('digest', async ctx => {
     const settings = settingsFor(ctx)
     if (!settings) return
@@ -311,7 +325,7 @@ export function createBot(deps: BotDeps): BotLike {
   bot.command('stop', async ctx => {
     const settings = settingsFor(ctx)
     if (!settings) return
-    await store.update(settings.chatId, { alertsEnabled: false, digestEnabled: false })
+    await store.update(settings.chatId, { alertsEnabled: false, digestEnabled: false, resultsEnabled: false })
     await ctx.reply(t(settings).alertsOff, HTML)
   })
 
@@ -420,6 +434,12 @@ export function createBot(deps: BotDeps): BotLike {
     if (action === 'alerts') {
       const updated = await save(settings, { alertsEnabled: !settings.alertsEnabled })
       await toast(ctx, updated.alertsEnabled ? s.alertsOn : s.alertsOff)
+      return settingsPanel(ctx, updated, prefix)
+    }
+
+    if (action === 'results') {
+      const updated = await save(settings, { resultsEnabled: !settings.resultsEnabled })
+      await toast(ctx, updated.resultsEnabled ? s.resultsOn : s.resultsOff)
       return settingsPanel(ctx, updated, prefix)
     }
 
@@ -546,13 +566,13 @@ export function createBot(deps: BotDeps): BotLike {
     await ctx.answerCallbackQuery().catch(() => undefined)
   }
 
-  bot.callbackQuery(/^s:(alerts|digest|impact|lead|cur|lang|tz|mute|settings)(?::([^:]+))?$/, async ctx => {
+  bot.callbackQuery(/^s:(alerts|results|digest|impact|lead|cur|lang|tz|mute|settings)(?::([^:]+))?$/, async ctx => {
     const settings = settingsFor(ctx)
     if (!settings) return ctx.answerCallbackQuery().catch(() => undefined)
     return handleSettings(ctx, settings, 's', ctx.match[1] ?? '', ctx.match[2])
   })
 
-  bot.callbackQuery(/^cs:(-?\d+):(alerts|digest|impact|lead|cur|lang|tz|settings)(?::([^:]+))?$/, async ctx => {
+  bot.callbackQuery(/^cs:(-?\d+):(alerts|results|digest|impact|lead|cur|lang|tz|settings)(?::([^:]+))?$/, async ctx => {
     if (!ctx.from) return ctx.answerCallbackQuery().catch(() => undefined)
     const chatId = Number(ctx.match[1])
     const channel = store.channel(chatId)
@@ -817,6 +837,49 @@ export function createBot(deps: BotDeps): BotLike {
 /** Message text for a reminder. */
 export function reminderText(event: EconomicEvent, lead: number, settings: BotSettings, _custom?: CustomEmojiMap): string {
   return formatAlertGroup({ currency: event.currency, lead, events: [event] }, settings)
+}
+
+function valueSuffix(value: string | null): string {
+  if (!value) return ''
+  const match = /(%|[KMBT])$/i.exec(value.trim())
+  return match ? match[1]!.toUpperCase() : ''
+}
+
+/** Surprise in the units the feed used, e.g. `+0.2%` or `+30K`. */
+function formatSurpriseValue(event: EconomicEvent, surprise: number): string {
+  const suffix = valueSuffix(event.actual)
+  let amount = surprise
+  let unit = ''
+  if (suffix && suffix === valueSuffix(event.forecast)) {
+    unit = suffix
+    if (suffix === 'K') amount = surprise / 1_000
+    else if (suffix === 'M') amount = surprise / 1_000_000
+    else if (suffix === 'B') amount = surprise / 1_000_000_000
+    else if (suffix === 'T') amount = surprise / 1_000_000_000_000
+  }
+  const sign = amount > 0 ? '+' : ''
+  return `${sign}${String(Number(amount.toFixed(6)))}${unit}`
+}
+
+/** Compact follow-up message with the actual value after a release. */
+export function resultText(event: EconomicEvent, settings: BotSettings, _custom?: CustomEmojiMap): string {
+  const ar = settings.language === 'ar'
+  const surprise = surpriseFor(event)
+  const values: string[] = []
+  if (event.actual) values.push(ar ? `الفعلي: <code>${escapeHtml(event.actual)}</code>` : `Actual: <code>${escapeHtml(event.actual)}</code>`)
+  if (event.forecast) values.push(ar ? `التوقع: <code>${escapeHtml(event.forecast)}</code>` : `Forecast: <code>${escapeHtml(event.forecast)}</code>`)
+  if (surprise !== null) {
+    const text = formatSurpriseValue(event, surprise)
+    values.push(ar ? `المفاجأة: <code>${text}</code>` : `Surprise: <code>${text}</code>`)
+  }
+  if (event.previous) values.push(ar ? `السابق: <code>${escapeHtml(event.previous)}</code>` : `Previous: <code>${escapeHtml(event.previous)}</code>`)
+  const lines = [
+    ar ? `✅ <b>النتيجة</b> · <b>${escapeHtml(event.currency)}</b>` : `✅ <b>Result</b> · <b>${escapeHtml(event.currency)}</b>`,
+    `<b>${escapeHtml(event.title)}</b>`,
+    `🕒 <code>${formatTime(event.date, { timeZone: settings.timeZone })}</code> · ${escapeHtml(settings.timeZone)}`
+  ]
+  if (values.length > 0) lines.push(`📊 ${values.join(' · ')}`)
+  return lines.join('\n')
 }
 
 export function digestText(events: EconomicEvent[], settings: BotSettings, now: Date, custom?: CustomEmojiMap): string {

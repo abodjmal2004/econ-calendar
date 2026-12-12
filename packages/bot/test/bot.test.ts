@@ -3,10 +3,10 @@ import { mkdtemp, rm, readFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import type { EconCalendar, EconomicEvent } from 'econ-calendar'
-import { digestDue, dueReminders, localDay, matchesSettings } from '../src/scheduler.js'
+import { digestDue, dueReminders, dueResults, localDay, matchesSettings, numericValue, resultKey, surpriseFor } from '../src/scheduler.js'
 import { UserStore, defaultSettings } from '../src/store.js'
 import { runTick } from '../src/index.js'
-import { digestText, impactKeyboard, leadKeyboard, reminderText, settingsKeyboard } from '../src/bot.js'
+import { digestText, impactKeyboard, leadKeyboard, reminderText, resultText, settingsKeyboard } from '../src/bot.js'
 import type { BotLike } from '../src/bot.js'
 import type { BotConfig } from '../src/config.js'
 
@@ -75,6 +75,54 @@ describe('dueReminders', () => {
   })
 })
 
+describe('dueResults', () => {
+  const settings = { ...defaultSettings(1, 'UTC', 15), resultsEnabled: true }
+  const released = (overrides: Partial<EconomicEvent> = {}) =>
+    event({ date: new Date(NOW.getTime() - 5 * 60_000).toISOString(), actual: '0.5%', ...overrides })
+
+  it('fires for a past event with an actual value and reports the surprise', () => {
+    const due = dueResults([released()], settings, NOW, () => false)
+    expect(due).toHaveLength(1)
+    expect(due[0]?.key).toBe('evt1:result')
+    expect(resultKey(released())).toBe('evt1:result')
+    expect(due[0]?.surprise).toBeCloseTo(0.2)
+  })
+
+  it('ignores future events, events without an actual value and old events', () => {
+    expect(dueResults([event({ actual: '0.5%' })], settings, NOW, () => false)).toEqual([])
+    expect(dueResults([released({ actual: null })], settings, NOW, () => false)).toEqual([])
+    expect(dueResults([released({ actual: '  ' })], settings, NOW, () => false)).toEqual([])
+    const twoHoursAgo = released({ date: new Date(NOW.getTime() - 2 * 60 * 60_000).toISOString() })
+    expect(dueResults([twoHoursAgo], settings, NOW, () => false, 60 * 60_000)).toEqual([])
+    expect(dueResults([twoHoursAgo], settings, NOW, () => false)).toHaveLength(1)
+  })
+
+  it('is off by default and does not fire twice', () => {
+    expect(defaultSettings(1, 'UTC', 15).resultsEnabled).toBe(false)
+    expect(dueResults([released()], { ...settings, resultsEnabled: false }, NOW, () => false)).toEqual([])
+    expect(dueResults([released()], settings, NOW, key => key === 'evt1:result')).toEqual([])
+  })
+
+  it('honours filters and mute, and keeps a null surprise for non-numeric forecasts', () => {
+    expect(dueResults([released({ impact: 'low' })], settings, NOW, () => false)).toEqual([])
+    expect(dueResults([released()], { ...settings, currencies: ['EUR'] }, NOW, () => false)).toEqual([])
+    expect(dueResults([released()], { ...settings, mutedUntil: NOW.getTime() + 60_000 }, NOW, () => false)).toEqual([])
+    const due = dueResults([released({ forecast: 'N/A' })], settings, NOW, () => false)
+    expect(due).toHaveLength(1)
+    expect(due[0]?.surprise).toBeNull()
+  })
+
+  it('parses numeric values with percent and K/M suffixes', () => {
+    expect(numericValue('0.3%')).toBe(0.3)
+    expect(numericValue('180K')).toBe(180_000)
+    expect(numericValue('-1.5')).toBe(-1.5)
+    expect(numericValue('1,234.5')).toBe(1234.5)
+    expect(numericValue('N/A')).toBeNull()
+    expect(numericValue(null)).toBeNull()
+    expect(surpriseFor(released({ actual: '210K', forecast: '180K' }))).toBe(30_000)
+  })
+})
+
 describe('digest', () => {
   it('is due once per local day inside the window', () => {
     const settings = { ...defaultSettings(1, 'Asia/Amman', 15), digestEnabled: true, digestHour: 8 }
@@ -103,11 +151,30 @@ describe('messages', () => {
     expect(text).toContain('Asia/Amman')
   })
 
+  it('formats a result with actual, forecast and surprise', () => {
+    const settings = defaultSettings(1, 'Asia/Amman', 15)
+    const text = resultText(event({ actual: '0.5%' }), settings)
+    expect(text).toContain('Result')
+    expect(text).toContain('USD')
+    expect(text).toContain('CPI m/m')
+    expect(text).toContain('Actual: <code>0.5%</code>')
+    expect(text).toContain('Forecast: <code>0.3%</code>')
+    expect(text).toContain('Surprise: <code>+0.2%</code>')
+
+    const kilo = resultText(event({ actual: '210K', forecast: '180K' }), settings)
+    expect(kilo).toContain('Surprise: <code>+30K</code>')
+
+    const noForecast = resultText(event({ actual: '0.5%', forecast: null }), settings)
+    expect(noForecast).toContain('Actual: <code>0.5%</code>')
+    expect(noForecast).not.toContain('Surprise')
+  })
+
   it('builds keyboards with the expected callbacks', () => {
     const settings = defaultSettings(1, 'UTC', 15)
     const flat = (keyboard: { inline_keyboard: unknown[][] }) =>
       (keyboard.inline_keyboard.flat() as { callback_data?: string }[]).map(button => button.callback_data)
     expect(flat(settingsKeyboard(settings))).toContain('s:alerts')
+    expect(flat(settingsKeyboard(settings))).toContain('s:results')
     expect(flat(impactKeyboard(settings))).toContain('s:impact:high')
     expect(flat(leadKeyboard(settings))).toContain('s:lead:15')
   })
@@ -128,6 +195,7 @@ describe('UserStore', () => {
     await store.load()
     const created = store.ensure(42, 'Asia/Amman', 15)
     expect(created.language).toBe('en')
+    expect(created.resultsEnabled).toBe(false)
     await store.update(42, { language: 'ar', alertLeadMinutes: [5, 15] })
     await store.markSent(['evt1:5'], Date.now())
 
@@ -180,5 +248,41 @@ describe('runTick', () => {
     const result = await runTick({ bot, store, calendar, config, now: new Date('2026-12-07T10:01:00Z') })
     expect(result.digests).toBe(1)
     expect(sent[0]).toContain('CPI')
+  })
+
+  it('sends each result once to users who enabled it', async () => {
+    const store = new UserStore(join(await mkdtemp(join(tmpdir(), 'econ-results-')), 'store.json'))
+    await store.load()
+    store.ensure(9, 'UTC', 15)
+    await store.update(9, { resultsEnabled: true })
+    const sent: string[] = []
+    const released = event({ date: new Date(NOW.getTime() - 5 * 60_000).toISOString(), actual: '0.5%' })
+    const calendar = { all: async () => [released] } as unknown as EconCalendar
+    const bot = { api: { sendMessage: async (_chat: number, text: string) => sent.push(text) } } as unknown as BotLike
+
+    const first = await runTick({ bot, store, calendar, config, now: NOW })
+    expect(first.results).toBe(1)
+    expect(sent).toHaveLength(1)
+    expect(sent[0]).toContain('Actual: <code>0.5%</code>')
+    expect(sent[0]).toContain('Surprise: <code>+0.2%</code>')
+    expect(store.wasSent('evt1:result')).toBe(true)
+
+    const second = await runTick({ bot, store, calendar, config, now: NOW })
+    expect(second.results).toBe(0)
+    expect(sent).toHaveLength(1)
+  })
+
+  it('does not send results by default', async () => {
+    const store = new UserStore(join(await mkdtemp(join(tmpdir(), 'econ-results-off-')), 'store.json'))
+    await store.load()
+    store.ensure(10, 'UTC', 15)
+    const sent: string[] = []
+    const released = event({ date: new Date(NOW.getTime() - 5 * 60_000).toISOString(), actual: '0.5%' })
+    const calendar = { all: async () => [released] } as unknown as EconCalendar
+    const bot = { api: { sendMessage: async (_chat: number, text: string) => sent.push(text) } } as unknown as BotLike
+
+    const result = await runTick({ bot, store, calendar, config, now: NOW })
+    expect(result.results).toBe(0)
+    expect(sent).toHaveLength(0)
   })
 })

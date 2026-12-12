@@ -9,6 +9,8 @@ export interface Strings {
   languageSaved: string
   alertsOn: string
   alertsOff: string
+  resultsOn: string
+  resultsOff: string
   digestOn: (hour: number) => string
   digestOff: string
   muted: (minutes: number) => string
@@ -44,6 +46,7 @@ export interface Strings {
   buttonMenu: string
   buttonBack: string
   buttonAlerts: string
+  buttonResults: string
   buttonTimezone: string
   buttonMute: string
   accessDenied: string
@@ -59,12 +62,14 @@ export interface Strings {
   subtitleEmpty: string
   nextRelease: string
   alertsStatus: (on: boolean) => string
+  resultsStatus: (on: boolean) => string
   digestStatus: (on: boolean, hour: number) => string
   filterStatus: (impacts: string, currencies: string) => string
   beforeEvent: string
   settingsTitle: string
   settingsHint: string
   labelAlerts: string
+  labelResults: string
   labelDigest: string
   labelImpact: string
   labelCurrencies: string
@@ -91,11 +96,13 @@ export interface Strings {
 
 const en: Strings = {
   start: name => `Welcome ${name}.\n\nI watch the economic calendar and warn you before high-impact releases, so a data spike never catches you off guard.`,
-  help: `Commands\n/today — today's events\n/tomorrow — tomorrow's events\n/week — next 7 days\n/next [n] — next events\n/menu — main menu\n/settings — alerts, filters, language\n/alerts_on, /alerts_off — reminders\n/digest 8 — daily digest at 08:00\n/mute 60 — pause for 60 minutes\n/tz Asia/Amman — timezone\n/impact high,medium — impact filter\n/currency USD,EUR — currency filter\n/lead 5,15,30 — minutes before the event\n/lang ar|en — language`,
+  help: `Commands\n/today — today's events\n/tomorrow — tomorrow's events\n/week — next 7 days\n/next [n] — next events\n/menu — main menu\n/settings — alerts, filters, language\n/alerts_on, /alerts_off — reminders\n/results_on, /results_off — actual value after a release\n/digest 8 — daily digest at 08:00\n/mute 60 — pause for 60 minutes\n/tz Asia/Amman — timezone\n/impact high,medium — impact filter\n/currency USD,EUR — currency filter\n/lead 5,15,30 — minutes before the event\n/lang ar|en — language`,
   settings: s => `Alerts: ${s.alertsEnabled ? 'on' : 'off'} · Digest: ${s.digestEnabled ? `${s.digestHour}:00` : 'off'} · ${s.timeZone}`,
   languageSaved: 'Language updated.',
   alertsOn: 'Reminders are on.',
   alertsOff: 'Reminders are off.',
+  resultsOn: 'Result messages are on. I will post the actual value after each release.',
+  resultsOff: 'Result messages are off.',
   digestOn: hour => `Daily digest enabled at ${String(hour).padStart(2, '0')}:00 your time.`,
   digestOff: 'Daily digest disabled.',
   muted: minutes => `Muted for ${minutes} minutes.`,
@@ -131,6 +138,7 @@ const en: Strings = {
   buttonMenu: 'Menu',
   buttonBack: 'Back',
   buttonAlerts: 'Alerts',
+  buttonResults: 'Results',
   buttonTimezone: 'Timezone',
   buttonMute: 'Mute',
   accessDenied: 'This bot is private.',
@@ -145,12 +153,14 @@ const en: Strings = {
   subtitleEmpty: 'Nothing scheduled',
   nextRelease: 'Next release',
   alertsStatus: on => `Alerts ${on ? 'enabled' : 'disabled'}`,
+  resultsStatus: on => `Results ${on ? 'enabled' : 'disabled'}`,
   digestStatus: (on, hour) => `Digest ${on ? `at ${String(hour).padStart(2, '0')}:00` : 'off'}`,
   filterStatus: (impacts, currencies) => `Impacts: ${impacts || 'all'} · Currencies: ${currencies}`,
   beforeEvent: 'before the release',
   settingsTitle: 'Settings',
   settingsHint: 'Everything here is a switch. Tap a row to change it, nothing is locked.',
   labelAlerts: 'Alerts',
+  labelResults: 'Results',
   labelDigest: 'Digest',
   labelImpact: 'Impact',
   labelCurrencies: 'Currencies',
@@ -177,11 +187,13 @@ const en: Strings = {
 
 const ar: Strings = {
   start: name => `أهلًا ${name}.\n\nأنا أراقب التقويم الاقتصادي وأنبّهك قبل الأخبار القوية، حتى لا تفاجئك حركة السوق.`,
-  help: `الأوامر\n/today — أخبار اليوم\n/tomorrow — أخبار بكرة\n/week — أخبار 7 أيام\n/next [عدد] — الأخبار القادمة\n/menu — القائمة الرئيسية\n/settings — التنبيهات والفلاتر واللغة\n/alerts_on و /alerts_off — التنبيهات\n/digest 8 — ملخص يومي الساعة 08:00\n/mute 60 — إيقاف مؤقت 60 دقيقة\n/tz Asia/Amman — المنطقة الزمنية\n/impact high,medium — فلتر التأثير\n/currency USD,EUR — فلتر العملات\n/lead 5,15,30 — قبل الخبر بعدد دقائق\n/lang ar|en — اللغة`,
+  help: `الأوامر\n/today — أخبار اليوم\n/tomorrow — أخبار بكرة\n/week — أخبار 7 أيام\n/next [عدد] — الأخبار القادمة\n/menu — القائمة الرئيسية\n/settings — التنبيهات والفلاتر واللغة\n/alerts_on و /alerts_off — التنبيهات\n/results_on و /results_off — القيمة الفعلية بعد الخبر\n/digest 8 — ملخص يومي الساعة 08:00\n/mute 60 — إيقاف مؤقت 60 دقيقة\n/tz Asia/Amman — المنطقة الزمنية\n/impact high,medium — فلتر التأثير\n/currency USD,EUR — فلتر العملات\n/lead 5,15,30 — قبل الخبر بعدد دقائق\n/lang ar|en — اللغة`,
   settings: s => `التنبيهات: ${s.alertsEnabled ? 'مفعّلة' : 'متوقفة'} · الملخص: ${s.digestEnabled ? `${s.digestHour}:00` : 'متوقف'} · ${s.timeZone}`,
   languageSaved: 'تم تحديث اللغة.',
   alertsOn: 'التنبيهات مفعّلة.',
   alertsOff: 'التنبيهات متوقفة.',
+  resultsOn: 'رسائل النتائج مفعّلة. رح أبعت القيمة الفعلية بعد كل خبر.',
+  resultsOff: 'رسائل النتائج متوقفة.',
   digestOn: hour => `تم تفعيل الملخص اليومي الساعة ${String(hour).padStart(2, '0')}:00 بتوقيتك.`,
   digestOff: 'تم إيقاف الملخص اليومي.',
   muted: minutes => `تم الإيقاف المؤقت لمدة ${minutes} دقيقة.`,
@@ -217,6 +229,7 @@ const ar: Strings = {
   buttonMenu: 'القائمة',
   buttonBack: 'رجوع',
   buttonAlerts: 'التنبيهات',
+  buttonResults: 'النتائج',
   buttonTimezone: 'المنطقة الزمنية',
   buttonMute: 'كتم',
   accessDenied: 'هذا البوت خاص.',
@@ -231,12 +244,14 @@ const ar: Strings = {
   subtitleEmpty: 'لا يوجد شيء مجدول',
   nextRelease: 'الخبر القادم',
   alertsStatus: on => `التنبيهات ${on ? 'مفعّلة' : 'متوقفة'}`,
+  resultsStatus: on => `النتائج ${on ? 'مفعّلة' : 'متوقفة'}`,
   digestStatus: (on, hour) => `الملخص ${on ? `الساعة ${String(hour).padStart(2, '0')}:00` : 'متوقف'}`,
   filterStatus: (impacts, currencies) => `قوة الأخبار: ${impacts || 'الكل'} · العملات: ${currencies}`,
   beforeEvent: 'قبل الخبر',
   settingsTitle: 'الإعدادات',
   settingsHint: 'كل شي هون مفتاح: اضغط على أي صف لتغييره، ولا شي إجباري.',
   labelAlerts: 'التنبيهات',
+  labelResults: 'النتائج',
   labelDigest: 'الملخص اليومي',
   labelImpact: 'التأثير',
   labelCurrencies: 'العملات',
