@@ -3,6 +3,7 @@ import pc from 'picocolors'
 import { EconCalendar } from './calendar.js'
 import { formatEvents, formatEvent } from './format.js'
 import { toIcs } from './ics.js'
+import { toRss } from './rss.js'
 import { toCsv } from './csv.js'
 import type { EconomicEvent, Impact } from './types.js'
 
@@ -21,6 +22,7 @@ Commands:
   week                  Events for the next 7 days
   next [count]          The next events from now (default 5)
   ics [file]            Write the selection as an .ics calendar file
+  rss [file]            Write the selection as an .rss feed
   json                  Print the selection as JSON
 
 Options:
@@ -43,6 +45,7 @@ Examples:
   econ-calendar week --currency USD,EUR --tz Asia/Amman
   econ-calendar next 10 --json
   econ-calendar ics week.ics week --impact high
+  econ-calendar rss feed.xml week --impact high
 `
 
 interface Parsed {
@@ -67,7 +70,7 @@ class UsageError extends Error {}
 
 export function parseArgs(argv: string[]): Parsed {
   const parsed: Parsed = { command: 'today', args: [], json: false, cache: true, verbose: false, help: false, version: false, listCurrencies: false }
-  const known = new Set(['today', 'tomorrow', 'week', 'next', 'ics', 'json'])
+  const known = new Set(['today', 'tomorrow', 'week', 'next', 'ics', 'rss', 'json'])
   const positional: string[] = []
 
   const value = (index: number, flag: string): string => {
@@ -149,7 +152,7 @@ export function parseArgs(argv: string[]): Parsed {
   } else {
     parsed.args = positional
   }
-  if (parsed.csv && (parsed.json || parsed.command === 'ics' || parsed.command === 'json' || parsed.listCurrencies)) {
+  if (parsed.csv && (parsed.json || parsed.command === 'ics' || parsed.command === 'rss' || parsed.command === 'json' || parsed.listCurrencies)) {
     throw new UsageError('--format csv cannot be combined with another output mode')
   }
   return parsed
@@ -260,6 +263,13 @@ export async function run(argv: string[], io = { out: (text: string) => process.
   if (parsed.command === 'ics') {
     const file = parsed.args[0] ?? 'econ-calendar.ics'
     await writeFile(file, toIcs(events, { calendarName: `Economic calendar (${parsed.command})` }), 'utf8')
+    io.out(`${pc.green('wrote')} ${events.length} events to ${file}\n`)
+    return 0
+  }
+
+  if (parsed.command === 'rss') {
+    const file = parsed.args[0] ?? 'econ-calendar.rss'
+    await writeFile(file, toRss(events), 'utf8')
     io.out(`${pc.green('wrote')} ${events.length} events to ${file}\n`)
     return 0
   }
