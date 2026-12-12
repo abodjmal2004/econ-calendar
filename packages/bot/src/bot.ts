@@ -4,7 +4,7 @@ import type { BotConfig } from './config.js'
 import { isValidTimeZone } from './config.js'
 import { emoji, parseCustomEmoji, type CustomEmojiMap } from './emoji.js'
 import { t, type Language } from './i18n.js'
-import { digestEvents, IMPACT_CHOICES, LEAD_CHOICES, localDay } from './scheduler.js'
+import { digestEvents, IMPACT_CHOICES, LEAD_CHOICES, WEEKDAY_NAMES, localDay, parseWeekday } from './scheduler.js'
 import { channelWelcome, formatAlertGroup } from './alerts.js'
 import { UserStore, type BotSettings, type ChannelSettings, type UserSettings } from './store.js'
 import {
@@ -36,7 +36,8 @@ import {
   renderList,
   settingsKeyboard,
   settingsText,
-  timezoneKeyboard
+  timezoneKeyboard,
+  weeklyKeyboard
 } from './ui.js'
 
 export interface BotDeps {
@@ -219,6 +220,38 @@ export function createBot(deps: BotDeps): BotLike {
     }
     await store.update(settings.chatId, { digestEnabled: true, digestHour: hour })
     await ctx.reply(t(settings).digestOn(hour), HTML)
+  })
+
+  bot.command('weekly', async ctx => {
+    const settings = settingsFor(ctx)
+    if (!settings) return
+    const argument = ctx.match.trim().toLowerCase()
+    if (argument === 'off') {
+      await store.update(settings.chatId, { weeklyEnabled: false })
+      await ctx.reply(t(settings).weeklyOff, HTML)
+      return
+    }
+    const parts = argument.split(/\s+/).filter(Boolean)
+    if (parts.length < 1 || parts.length > 2) {
+      await ctx.reply(t(settings).usageWeekly, HTML)
+      return
+    }
+    const day = parts[0] !== undefined ? parseWeekday(parts[0]) : undefined
+    if (day === undefined) {
+      await ctx.reply(t(settings).usageWeekly, HTML)
+      return
+    }
+    let hour = settings.weeklyHour
+    if (parts.length === 2) {
+      const parsed = Number(parts[1])
+      if (!Number.isInteger(parsed) || parsed < 0 || parsed > 23) {
+        await ctx.reply(t(settings).usageWeekly, HTML)
+        return
+      }
+      hour = parsed
+    }
+    await store.update(settings.chatId, { weeklyEnabled: true, weeklyDay: day, weeklyHour: hour })
+    await ctx.reply(t({ language: settings.language }).weeklyOn(WEEKDAY_NAMES[day]!, hour), HTML)
   })
 
   bot.command('mute', async ctx => {
@@ -439,6 +472,23 @@ export function createBot(deps: BotDeps): BotLike {
       return settingsPanel(ctx, updated, prefix)
     }
 
+    if (action === 'weekly') {
+      if (!value) {
+        await ctx.answerCallbackQuery().catch(() => undefined)
+        return view(ctx, `${emoji('week', { custom, html: true })} <b>${escapeHtml(s.labelWeekly)}</b>\n<blockquote>${escapeHtml(s.chooseWeeklyDay)}</blockquote>`, weeklyKeyboard(settings, custom, prefix))
+      }
+      if (value === 'off') {
+        const updated = await save(settings, { weeklyEnabled: false })
+        await toast(ctx, s.weeklyOff)
+        return settingsPanel(ctx, updated, prefix)
+      }
+      const day = parseWeekday(value)
+      if (day === undefined) return
+      const updated = await save(settings, { weeklyEnabled: true, weeklyDay: day })
+      await toast(ctx, s.weeklyOn(WEEKDAY_NAMES[day]!, updated.weeklyHour))
+      return settingsPanel(ctx, updated, prefix)
+    }
+
     if (action === 'impact') {
       if (!value) {
         await ctx.answerCallbackQuery().catch(() => undefined)
@@ -546,13 +596,13 @@ export function createBot(deps: BotDeps): BotLike {
     await ctx.answerCallbackQuery().catch(() => undefined)
   }
 
-  bot.callbackQuery(/^s:(alerts|digest|impact|lead|cur|lang|tz|mute|settings)(?::([^:]+))?$/, async ctx => {
+  bot.callbackQuery(/^s:(alerts|digest|weekly|impact|lead|cur|lang|tz|mute|settings)(?::([^:]+))?$/, async ctx => {
     const settings = settingsFor(ctx)
     if (!settings) return ctx.answerCallbackQuery().catch(() => undefined)
     return handleSettings(ctx, settings, 's', ctx.match[1] ?? '', ctx.match[2])
   })
 
-  bot.callbackQuery(/^cs:(-?\d+):(alerts|digest|impact|lead|cur|lang|tz|settings)(?::([^:]+))?$/, async ctx => {
+  bot.callbackQuery(/^cs:(-?\d+):(alerts|digest|weekly|impact|lead|cur|lang|tz|settings)(?::([^:]+))?$/, async ctx => {
     if (!ctx.from) return ctx.answerCallbackQuery().catch(() => undefined)
     const chatId = Number(ctx.match[1])
     const channel = store.channel(chatId)
@@ -822,6 +872,10 @@ export function reminderText(event: EconomicEvent, lead: number, settings: BotSe
 export function digestText(events: EconomicEvent[], settings: BotSettings, now: Date, custom?: CustomEmojiMap): string {
   const day = localDay(now, settings.timeZone)
   return renderList(events, settings, t(settings).digestTitle(day), custom)
+}
+
+export function weeklyText(events: EconomicEvent[], settings: BotSettings, now: Date, custom?: CustomEmojiMap): string {
+  return renderList(events, settings, t(settings).weeklyTitle, custom)
 }
 
 export { digestEvents, formatTime }
