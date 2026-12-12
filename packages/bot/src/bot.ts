@@ -14,6 +14,8 @@ import {
   broadcast,
   broadcastKeyboard,
   broadcastPreview,
+  channelsKeyboard as adminChannelsKeyboard,
+  channelsText,
   featuresKeyboard,
   featuresText,
   userDetailKeyboard,
@@ -322,7 +324,7 @@ export function createBot(deps: BotDeps): BotLike {
     const channels = store.channels().filter(channel => channel.ownerId === userId || store.isAdmin(userId))
     for (const channel of channels) {
       const icon = channel.type === 'channel' ? '📣' : '👥'
-      const state = channel.alertsEnabled ? '🔔' : '🔕'
+      const state = channel.paused ? '⏸️' : channel.alertsEnabled ? '🔔' : '🔕'
       keyboard.text(`${icon} ${state} ${channel.title}`.slice(0, 60), `cs:${channel.chatId}:settings`).row()
     }
     return keyboard
@@ -656,7 +658,7 @@ export function createBot(deps: BotDeps): BotLike {
     await ctx.reply(`♻️ تم تحديث الكاش: ${events.length} حدث.`, HTML)
   })
 
-  bot.callbackQuery(/^a:(panel|stats|users(?::\d+)?|user:\d+|ban:\d+|unban:\d+|banned|broadcast|features|feat:[a-z]+|health|close|noop|bcast:(send|cancel)|notify:\d+)$/, async ctx => {
+  bot.callbackQuery(/^a:(panel|stats|users(?::\d+)?|user:\d+|ban:\d+|unban:\d+|banned|channels|chanpause:-?\d+|broadcast|features|feat:[a-z]+|health|close|noop|bcast:(send|cancel)|notify:\d+)$/, async ctx => {
     if (!isAdmin(ctx)) {
       await ctx.answerCallbackQuery({ text: 'غير مصرح', show_alert: true }).catch(() => undefined)
       return
@@ -704,6 +706,18 @@ export function createBot(deps: BotDeps): BotLike {
     if (action === 'banned') {
       await ctx.answerCallbackQuery().catch(() => undefined)
       return view(ctx, bannedText(store), new InlineKeyboard().text('◀️ رجوع', 'a:panel'))
+    }
+    if (action === 'channels') {
+      await ctx.answerCallbackQuery().catch(() => undefined)
+      return view(ctx, channelsText(store, custom), adminChannelsKeyboard(store, custom))
+    }
+    if (action.startsWith('chanpause:')) {
+      const id = Number(data.split(':')[2])
+      const channel = store.channel(id)
+      if (!channel) return ctx.answerCallbackQuery({ text: 'القناة غير موجودة', show_alert: true }).catch(() => undefined)
+      const updated = await store.setChannelPaused(id, !channel.paused)
+      await ctx.answerCallbackQuery({ text: updated?.paused ? 'تم الإيقاف المؤقت' : 'تم الاستئناف' }).catch(() => undefined)
+      return view(ctx, channelsText(store, custom), adminChannelsKeyboard(store, custom))
     }
     if (action === 'broadcast') {
       if (!ctx.from) return

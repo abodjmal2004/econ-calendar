@@ -40,8 +40,11 @@ export async function runTick(deps: {
   const global = deps.store.global()
   // Private users first, then every linked group or channel.
   for (const settings of [...deps.store.all(), ...deps.store.channels()]) {
-    const isChannel = deps.store.channel(settings.chatId) !== undefined
+    const channel = deps.store.channel(settings.chatId)
+    const isChannel = channel !== undefined
     if (!isChannel && deps.store.isBanned(settings.chatId)) continue
+    // Admin-paused channels stay linked but receive no alerts or digests.
+    if (channel?.paused) continue
     const due = global.alertsEnabled
       ? dueReminders(events, settings, now, key => deps.store.wasSent(key), deps.config.alertWindowMs)
       : []
@@ -64,7 +67,10 @@ export async function runTick(deps: {
           console.error(`reminder failed for ${settings.chatId}: ${(error as Error).message}`)
         }
       }
-      if (sent.length > 0) await deps.store.markSent(sent, now.getTime())
+      if (sent.length > 0) {
+        await deps.store.markSent(sent, now.getTime())
+        if (isChannel) await deps.store.markChannelAlert(settings.chatId, now)
+      }
     }
 
     if (global.digestEnabled && digestDue(settings, now, deps.store.lastDigestDay(settings.chatId))) {
