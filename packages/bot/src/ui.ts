@@ -130,6 +130,7 @@ export function menuText(settings: BotSettings, custom?: CustomEmojiMap, nextEve
   lines.push(
     DIVIDER,
     `${settings.alertsEnabled ? emoji('bell', e) : emoji('bellOff', e)} ${escapeHtml(t(settings).alertsStatus(settings.alertsEnabled))}`,
+    `${settings.resultsEnabled ? emoji('bell', e) : emoji('bellOff', e)} ${escapeHtml(t(settings).resultsStatus(settings.resultsEnabled))}`,
     `${settings.digestEnabled ? emoji('digest', e) : emoji('mute', e)} ${escapeHtml(t(settings).digestStatus(settings.digestEnabled, settings.digestHour))}`,
     `${emoji('filter', e)} ${escapeHtml(t(settings).filterStatus(settings.impacts.join(', '), settings.currencies.length > 0 ? settings.currencies.join(', ') : t(settings).all))}`,
     `${emoji('clock', e)} ${escapeHtml(settings.alertLeadMinutes.map(minute => `${minute}m`).join(' · '))} ${escapeHtml(t(settings).beforeEvent)}`,
@@ -174,6 +175,7 @@ export function settingsText(settings: BotSettings, custom?: CustomEmojiMap): st
     `<blockquote>${escapeHtml(s.settingsHint)}</blockquote>`,
     DIVIDER,
     `${settings.alertsEnabled ? emoji('bell', e) : emoji('bellOff', e)} <b>${escapeHtml(s.labelAlerts)}</b> · ${settings.alertsEnabled ? escapeHtml(s.on) : escapeHtml(s.off)}`,
+    `${settings.resultsEnabled ? emoji('bell', e) : emoji('bellOff', e)} <b>${escapeHtml(s.labelResults)}</b> · ${settings.resultsEnabled ? escapeHtml(s.on) : escapeHtml(s.off)}`,
     `${settings.digestEnabled ? emoji('digest', e) : emoji('mute', e)} <b>${escapeHtml(s.labelDigest)}</b> · ${settings.digestEnabled ? `${String(settings.digestHour).padStart(2, '0')}:00` : escapeHtml(s.off)}`,
     `${emoji('filter', e)} <b>${escapeHtml(s.labelImpact)}</b> · ${escapeHtml(settings.impacts.join(', ') || '—')}`,
     `${emoji('globe', e)} <b>${escapeHtml(s.labelCurrencies)}</b> · ${escapeHtml(settings.currencies.length > 0 ? settings.currencies.join(', ') : s.all)}`,
@@ -190,6 +192,8 @@ export function settingsKeyboard(settings: BotSettings, custom?: CustomEmojiMap,
   return new InlineKeyboard()
     .text(`${settings.alertsEnabled ? emoji('bell', e) : emoji('bellOff', e)} ${s.buttonAlerts}`, `${prefix}:alerts`)
     .text(`${emoji('digest', e)} ${s.buttonDigest}`, `${prefix}:digest`)
+    .row()
+    .text(`${settings.resultsEnabled ? emoji('bell', e) : emoji('bellOff', e)} ${s.buttonResults}`, `${prefix}:results`)
     .row()
     .text(`${emoji('filter', e)} ${s.buttonImpact}`, `${prefix}:impact`)
     .text(`${emoji('globe', e)} ${s.buttonCurrencies}`, `${prefix}:cur`)
