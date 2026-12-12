@@ -19,6 +19,12 @@ export interface BotSettings {
   digestEnabled: boolean
   /** Local hour (0-23) of the digest. */
   digestHour: number
+  /** Weekly report switch. */
+  weeklyEnabled: boolean
+  /** Local weekday (0-6, 0 = Sunday) of the weekly report. */
+  weeklyDay: number
+  /** Local hour (0-23) of the weekly report. */
+  weeklyHour: number
   mutedUntil: number | null
 }
 
@@ -60,6 +66,8 @@ export interface StoreData {
   sent: Record<string, number>
   /** Last digest day per chat, e.g. { "42": "2026-12-07" }. */
   digests: Record<string, string>
+  /** Last weekly report day per chat. */
+  weekly: Record<string, string>
 }
 
 export function defaultSettings(chatId: number, timeZone: string, leadMinutes: number, language: 'ar' | 'en' = 'en'): UserSettings {
@@ -73,6 +81,9 @@ export function defaultSettings(chatId: number, timeZone: string, leadMinutes: n
     alertLeadMinutes: [leadMinutes],
     digestEnabled: false,
     digestHour: 8,
+    weeklyEnabled: false,
+    weeklyDay: 0,
+    weeklyHour: 18,
     mutedUntil: null,
     createdAt: new Date().toISOString()
   }
@@ -92,7 +103,8 @@ function emptyStore(): StoreData {
     global: defaultGlobal(),
     stats: { started: 0, lastSeen: {} },
     sent: {},
-    digests: {}
+    digests: {},
+    weekly: {}
   }
 }
 
@@ -113,6 +125,7 @@ export class UserStore {
         channels: raw.channels ?? {},
         sent: raw.sent ?? {},
         digests: raw.digests ?? {},
+        weekly: raw.weekly ?? {},
         admins: raw.admins ?? [],
         banned: raw.banned ?? [],
         global: { ...defaultGlobal(), ...(raw.global ?? {}) },
@@ -175,6 +188,15 @@ export class UserStore {
 
   async markDigest(chatId: number, day: string): Promise<void> {
     this.data.digests[String(chatId)] = day
+    await this.save()
+  }
+
+  lastWeeklyDay(chatId: number): string | undefined {
+    return this.data.weekly[String(chatId)]
+  }
+
+  async markWeekly(chatId: number, day: string): Promise<void> {
+    this.data.weekly[String(chatId)] = day
     await this.save()
   }
 

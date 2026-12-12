@@ -2,7 +2,7 @@ import { InlineKeyboard } from 'grammy'
 import { formatTime, type EconomicEvent } from 'econ-calendar'
 import { emoji, impactEmoji, type CustomEmojiMap, type EmojiOptions } from './emoji.js'
 import { t } from './i18n.js'
-import { IMPACT_CHOICES, LEAD_CHOICES, localDay } from './scheduler.js'
+import { IMPACT_CHOICES, LEAD_CHOICES, WEEKDAY_NAMES, localDay } from './scheduler.js'
 import type { BotSettings } from './store.js'
 
 export const DIVIDER = '━━━━━━━━━━━━━━━━━━'
@@ -131,6 +131,7 @@ export function menuText(settings: BotSettings, custom?: CustomEmojiMap, nextEve
     DIVIDER,
     `${settings.alertsEnabled ? emoji('bell', e) : emoji('bellOff', e)} ${escapeHtml(t(settings).alertsStatus(settings.alertsEnabled))}`,
     `${settings.digestEnabled ? emoji('digest', e) : emoji('mute', e)} ${escapeHtml(t(settings).digestStatus(settings.digestEnabled, settings.digestHour))}`,
+    `${settings.weeklyEnabled ? emoji('week', e) : emoji('mute', e)} ${escapeHtml(t(settings).weeklyStatus(settings.weeklyEnabled, settings.weeklyDay, settings.weeklyHour))}`,
     `${emoji('filter', e)} ${escapeHtml(t(settings).filterStatus(settings.impacts.join(', '), settings.currencies.length > 0 ? settings.currencies.join(', ') : t(settings).all))}`,
     `${emoji('clock', e)} ${escapeHtml(settings.alertLeadMinutes.map(minute => `${minute}m`).join(' · '))} ${escapeHtml(t(settings).beforeEvent)}`,
     DIVIDER
@@ -175,6 +176,7 @@ export function settingsText(settings: BotSettings, custom?: CustomEmojiMap): st
     DIVIDER,
     `${settings.alertsEnabled ? emoji('bell', e) : emoji('bellOff', e)} <b>${escapeHtml(s.labelAlerts)}</b> · ${settings.alertsEnabled ? escapeHtml(s.on) : escapeHtml(s.off)}`,
     `${settings.digestEnabled ? emoji('digest', e) : emoji('mute', e)} <b>${escapeHtml(s.labelDigest)}</b> · ${settings.digestEnabled ? `${String(settings.digestHour).padStart(2, '0')}:00` : escapeHtml(s.off)}`,
+    `${settings.weeklyEnabled ? emoji('week', e) : emoji('mute', e)} <b>${escapeHtml(s.labelWeekly)}</b> · ${escapeHtml(s.weeklyStatus(settings.weeklyEnabled, settings.weeklyDay, settings.weeklyHour))}`,
     `${emoji('filter', e)} <b>${escapeHtml(s.labelImpact)}</b> · ${escapeHtml(settings.impacts.join(', ') || '—')}`,
     `${emoji('globe', e)} <b>${escapeHtml(s.labelCurrencies)}</b> · ${escapeHtml(settings.currencies.length > 0 ? settings.currencies.join(', ') : s.all)}`,
     `${emoji('clock', e)} <b>${escapeHtml(s.labelLead)}</b> · ${settings.alertLeadMinutes.map(minute => `${minute}m`).join(' · ')}`,
@@ -200,6 +202,7 @@ export function settingsKeyboard(settings: BotSettings, custom?: CustomEmojiMap,
     .text(`${emoji('globe', e)} ${s.buttonTimezone}`, `${prefix}:tz`)
     .text(`${emoji('mute', e)} ${s.buttonMute}`, `${prefix}:mute`)
     .row()
+    .text(`${emoji('week', e)} ${s.buttonWeekly}`, `${prefix}:weekly`)
     .text(`${emoji('back', e)} ${s.buttonMenu}`, 'm:menu')
 }
 
@@ -253,6 +256,19 @@ export function digestKeyboard(settings: BotSettings, custom?: CustomEmojiMap, p
   return keyboard
     .row()
     .text(`${settings.digestEnabled ? emoji('cross', e) : emoji('check', e)} ${s.disableDigest}`, `${prefix}:digest:off`)
+    .text(`${emoji('back', e)} ${s.buttonBack}`, `${prefix}:settings`)
+}
+
+export function weeklyKeyboard(settings: BotSettings, custom?: CustomEmojiMap, prefix: string = 's'): InlineKeyboard {
+  const e = { custom, html: false }
+  const s = t(settings)
+  const keyboard = new InlineKeyboard()
+  WEEKDAY_NAMES.forEach((day, index) => {
+    const active = settings.weeklyEnabled && settings.weeklyDay === index
+    keyboard.text(`${active ? emoji('check', e) : ''}${day}`, `${prefix}:weekly:${index}`)
+  })
+  return keyboard.row()
+    .text(`${settings.weeklyEnabled ? emoji('cross', e) : emoji('check', e)} ${s.disableWeekly}`, `${prefix}:weekly:off`)
     .text(`${emoji('back', e)} ${s.buttonBack}`, `${prefix}:settings`)
 }
 
