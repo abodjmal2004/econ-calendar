@@ -2,11 +2,20 @@
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { EconCalendar, type EconomicEvent } from 'econ-calendar'
-import { createBot, digestText, reminderText, weeklyText, type BotLike } from './bot.js'
+import { createBot, digestText, reminderText, resultText, weeklyText, type BotLike } from './bot.js'
 import { formatAlertGroup } from './alerts.js'
 import { loadConfig, type BotConfig } from './config.js'
 import { parseCustomEmoji, type CustomEmojiMap } from './emoji.js'
-import { digestDue, digestEvents, dueReminders, localDay, weeklyDue, weeklyEvents, type DueReminder } from './scheduler.js'
+import {
+  digestDue,
+  digestEvents,
+  dueReminders,
+  dueResults,
+  localDay,
+  weeklyDue,
+  weeklyEvents,
+  type DueReminder,
+} from './scheduler.js'
 import { UserStore } from './store.js'
 
 export function createLogger(level: BotConfig['logLevel']) {
@@ -30,12 +39,13 @@ export async function runTick(deps: {
   config: BotConfig
   now?: Date
   send?: (chatId: number, text: string) => Promise<unknown>
-}): Promise<{ reminders: number; digests: number; weeklys: number }> {
+}): Promise<{ reminders: number; digests: number; results: number; weeklys: number }> {
   const now = deps.now ?? new Date()
   const events: EconomicEvent[] = await deps.calendar.all()
   const send = deps.send ?? ((chatId: number, text: string) => deps.bot.api.sendMessage(chatId, text, { parse_mode: 'HTML', link_preview_options: { is_disabled: true } }))
   let reminders = 0
   let digests = 0
+  let results = 0
   let weeklys = 0
 
   const global = deps.store.global()
@@ -74,6 +84,23 @@ export async function runTick(deps: {
       }
     }
 
+    // One follow-up message per released event, keyed with the `:result`
+    // suffix so it never collides with a reminder key for the same event.
+    const released = dueResults(events, settings, now, key => deps.store.wasSent(key))
+    if (released.length > 0) {
+      const sent: string[] = []
+      for (const item of released) {
+        try {
+          await send(settings.chatId, resultText(item.event, settings))
+          sent.push(item.key)
+          results += 1
+        } catch (error) {
+          console.error(`result failed for ${settings.chatId}: ${(error as Error).message}`)
+        }
+      }
+      if (sent.length > 0) await deps.store.markSent(sent, now.getTime())
+    }
+
     if (global.digestEnabled && digestDue(settings, now, deps.store.lastDigestDay(settings.chatId))) {
       const list = digestEvents(events, settings, now)
       try {
@@ -98,7 +125,7 @@ export async function runTick(deps: {
   }
 
   deps.store.prune(now.getTime())
-  return { reminders, digests, weeklys }
+  return { reminders, digests, results, weeklys }
 }
 
 /** Custom emoji ids can live in emoji.json next to the store. */
@@ -130,8 +157,11 @@ async function main(): Promise<void> {
     running = true
     try {
       const result = await runTick({ bot, store, calendar, config })
-      if (result.reminders > 0 || result.digests > 0 || result.weeklys > 0) {
-        log('info', `sent ${result.reminders} reminders, ${result.digests} digests, ${result.weeklys} weekly reports`)
+      if (result.reminders > 0 || result.digests > 0 || result.results > 0 || result.weeklys > 0) {
+        log(
+          'info',
+          `sent ${result.reminders} reminders, ${result.digests} digests, ${result.results} results, ${result.weeklys} weekly reports`
+        )
       }
     } catch (error) {
       log('error', `scheduler tick failed: ${(error as Error).message}`)
@@ -169,4 +199,4 @@ if (isMain) {
   })
 }
 
-export { createBot, digestText, reminderText, weeklyText }
+export { createBot, digestText, reminderText, resultText, weeklyText }

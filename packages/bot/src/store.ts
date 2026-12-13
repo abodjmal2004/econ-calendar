@@ -25,6 +25,8 @@ export interface BotSettings {
   weeklyDay: number
   /** Local hour (0-23) of the weekly report. */
   weeklyHour: number
+  /** Send a follow-up message with the actual value after a release. */
+  resultsEnabled: boolean
   mutedUntil: number | null
 }
 
@@ -88,6 +90,7 @@ export function defaultSettings(chatId: number, timeZone: string, leadMinutes: n
     weeklyEnabled: false,
     weeklyDay: 0,
     weeklyHour: 18,
+    resultsEnabled: false,
     mutedUntil: null,
     createdAt: new Date().toISOString()
   }
@@ -137,6 +140,13 @@ export class UserStore {
         banned: raw.banned ?? [],
         global: { ...defaultGlobal(), ...(raw.global ?? {}) },
         stats: { started: raw.stats?.started ?? 0, lastSeen: raw.stats?.lastSeen ?? {} }
+      }
+      // Settings saved before results existed have no switch yet: default off.
+      for (const user of Object.values(this.data.users)) {
+        if (typeof user.resultsEnabled !== 'boolean') user.resultsEnabled = false
+      }
+      for (const channel of Object.values(this.data.channels)) {
+        if (typeof channel.resultsEnabled !== 'boolean') channel.resultsEnabled = false
       }
     } catch {
       this.data = emptyStore()
