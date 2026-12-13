@@ -1,3 +1,4 @@
+import { WEEKDAY_NAMES } from './scheduler.js'
 import type { UserSettings } from './store.js'
 
 export type Language = 'ar' | 'en'
@@ -53,7 +54,16 @@ export interface Strings {
   usageTz: string
   usageDigest: string
   usageMute: string
+  usageWeekly: string
   all: string
+  labelWeekly: string
+  buttonWeekly: string
+  weeklyStatus: (on: boolean, day: number, hour: number) => string
+  chooseWeeklyDay: string
+  weeklyOn: (day: string, hour: number) => string
+  weeklyOff: string
+  disableWeekly: string
+  weeklyTitle: string
   // Menu and settings copy
   tagline: string
   subtitleEmpty: string
@@ -91,7 +101,7 @@ export interface Strings {
 
 const en: Strings = {
   start: name => `Welcome ${name}.\n\nI watch the economic calendar and warn you before high-impact releases, so a data spike never catches you off guard.`,
-  help: `Commands\n/today — today's events\n/tomorrow — tomorrow's events\n/week — next 7 days\n/next [n] — next events\n/menu — main menu\n/settings — alerts, filters, language\n/alerts_on, /alerts_off — reminders\n/digest 8 — daily digest at 08:00\n/mute 60 — pause for 60 minutes\n/tz Asia/Amman — timezone\n/impact high,medium — impact filter\n/currency USD,EUR — currency filter\n/lead 5,15,30 — minutes before the event\n/lang ar|en — language`,
+  help: `Commands\n/today — today's events\n/tomorrow — tomorrow's events\n/week — next 7 days\n/next [n] — next events\n/menu — main menu\n/settings — alerts, filters, language\n/alerts_on, /alerts_off — reminders\n/digest 8 — daily digest at 08:00\n/mute 60 — pause for 60 minutes\n/weekly sun 18 — weekly report on Sunday at 18:00\n/tz Asia/Amman — timezone\n/impact high,medium — impact filter\n/currency USD,EUR — currency filter\n/lead 5,15,30 — minutes before the event\n/lang ar|en — language`,
   settings: s => `Alerts: ${s.alertsEnabled ? 'on' : 'off'} · Digest: ${s.digestEnabled ? `${s.digestHour}:00` : 'off'} · ${s.timeZone}`,
   languageSaved: 'Language updated.',
   alertsOn: 'Reminders are on.',
@@ -140,7 +150,16 @@ const en: Strings = {
   usageTz: 'Usage: /tz Asia/Amman',
   usageDigest: 'Usage: /digest 8 or /digest off',
   usageMute: 'Usage: /mute 60 or /mute off',
+  usageWeekly: 'Usage: /weekly sun 18 or /weekly off',
   all: 'all',
+  labelWeekly: 'Weekly report',
+  buttonWeekly: 'Weekly',
+  weeklyStatus: (on, day, hour) => `Weekly ${on ? `on ${WEEKDAY_NAMES[day]} at ${String(hour).padStart(2, '0')}:00` : 'off'}`,
+  chooseWeeklyDay: 'Pick the weekday (sun to sat).',
+  weeklyOn: (day, hour) => `Weekly report enabled on ${day} by ${String(hour).padStart(2, '0')}:00 your time.`,
+  weeklyOff: 'Weekly report disabled.',
+  disableWeekly: 'Turn off',
+  weeklyTitle: 'Weekly overview',
   tagline: 'Your edge before the release: reminders, filters and a clean view of the economic calendar.',
   subtitleEmpty: 'Nothing scheduled',
   nextRelease: 'Next release',
@@ -177,7 +196,7 @@ const en: Strings = {
 
 const ar: Strings = {
   start: name => `أهلًا ${name}.\n\nأنا أراقب التقويم الاقتصادي وأنبّهك قبل الأخبار القوية، حتى لا تفاجئك حركة السوق.`,
-  help: `الأوامر\n/today — أخبار اليوم\n/tomorrow — أخبار بكرة\n/week — أخبار 7 أيام\n/next [عدد] — الأخبار القادمة\n/menu — القائمة الرئيسية\n/settings — التنبيهات والفلاتر واللغة\n/alerts_on و /alerts_off — التنبيهات\n/digest 8 — ملخص يومي الساعة 08:00\n/mute 60 — إيقاف مؤقت 60 دقيقة\n/tz Asia/Amman — المنطقة الزمنية\n/impact high,medium — فلتر التأثير\n/currency USD,EUR — فلتر العملات\n/lead 5,15,30 — قبل الخبر بعدد دقائق\n/lang ar|en — اللغة`,
+  help: `الأوامر\n/today — أخبار اليوم\n/tomorrow — أخبار بكرة\n/week — أخبار 7 أيام\n/next [عدد] — الأخبار القادمة\n/menu — القائمة الرئيسية\n/settings — التنبيهات والفلاتر واللغة\n/alerts_on و /alerts_off — التنبيهات\n/digest 8 — ملخص يومي الساعة 08:00\n/mute 60 — إيقاف مؤقت 60 دقيقة\n/weekly sun 18 — ملخص أسبوعي الأحد الساعة 18:00\n/tz Asia/Amman — المنطقة الزمنية\n/impact high,medium — فلتر التأثير\n/currency USD,EUR — فلتر العملات\n/lead 5,15,30 — قبل الخبر بعدد دقائق\n/lang ar|en — اللغة`,
   settings: s => `التنبيهات: ${s.alertsEnabled ? 'مفعّلة' : 'متوقفة'} · الملخص: ${s.digestEnabled ? `${s.digestHour}:00` : 'متوقف'} · ${s.timeZone}`,
   languageSaved: 'تم تحديث اللغة.',
   alertsOn: 'التنبيهات مفعّلة.',
@@ -226,7 +245,16 @@ const ar: Strings = {
   usageTz: 'الاستخدام: /tz Asia/Amman',
   usageDigest: 'الاستخدام: /digest 8 أو /digest off',
   usageMute: 'الاستخدام: /mute 60 أو /mute off',
+  usageWeekly: 'الاستخدام: /weekly sun 18 أو /weekly off',
   all: 'الكل',
+  labelWeekly: 'الملخص الأسبوعي',
+  buttonWeekly: 'الأسبوع',
+  weeklyStatus: (on, day, hour) => `الأسبوع ${on ? `على ${WEEKDAY_NAMES[day]} الساعة ${String(hour).padStart(2, '0')}:00` : 'متوقف'}`,
+  chooseWeeklyDay: 'اختر اليوم (من sun إلى sat).',
+  weeklyOn: (day, hour) => `تم تفعيل الملخص الأسبوعي يوم ${day} الساعة ${String(hour).padStart(2, '0')}:00 بتوقيتك.`,
+  weeklyOff: 'تم إيقاف الملخص الأسبوعي.',
+  disableWeekly: 'إيقاف',
+  weeklyTitle: 'نظرة أسبوعية',
   tagline: 'أفضليتك قبل الخبر: تنبيهات وفلاتر وعرض نظيف للتقويم الاقتصادي.',
   subtitleEmpty: 'لا يوجد شيء مجدول',
   nextRelease: 'الخبر القادم',

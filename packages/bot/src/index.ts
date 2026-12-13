@@ -2,11 +2,11 @@
 import { mkdir, readFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { EconCalendar, type EconomicEvent } from 'econ-calendar'
-import { createBot, digestText, reminderText, type BotLike } from './bot.js'
+import { createBot, digestText, reminderText, weeklyText, type BotLike } from './bot.js'
 import { formatAlertGroup } from './alerts.js'
 import { loadConfig, type BotConfig } from './config.js'
 import { parseCustomEmoji, type CustomEmojiMap } from './emoji.js'
-import { digestDue, digestEvents, dueReminders, type DueReminder } from './scheduler.js'
+import { digestDue, digestEvents, dueReminders, localDay, weeklyDue, weeklyEvents, type DueReminder } from './scheduler.js'
 import { UserStore } from './store.js'
 
 export function createLogger(level: BotConfig['logLevel']) {
@@ -30,12 +30,13 @@ export async function runTick(deps: {
   config: BotConfig
   now?: Date
   send?: (chatId: number, text: string) => Promise<unknown>
-}): Promise<{ reminders: number; digests: number }> {
+}): Promise<{ reminders: number; digests: number; weeklys: number }> {
   const now = deps.now ?? new Date()
   const events: EconomicEvent[] = await deps.calendar.all()
   const send = deps.send ?? ((chatId: number, text: string) => deps.bot.api.sendMessage(chatId, text, { parse_mode: 'HTML', link_preview_options: { is_disabled: true } }))
   let reminders = 0
   let digests = 0
+  let weeklys = 0
 
   const global = deps.store.global()
   // Private users first, then every linked group or channel.
@@ -77,10 +78,21 @@ export async function runTick(deps: {
         console.error(`digest failed for ${settings.chatId}: ${(error as Error).message}`)
       }
     }
+
+    if (settings.weeklyEnabled && weeklyDue(settings, now, deps.store.lastWeeklyDay(settings.chatId))) {
+      const list = weeklyEvents(events, settings, now)
+      try {
+        await send(settings.chatId, weeklyText(list, settings, now))
+        await deps.store.markWeekly(settings.chatId, localDay(now, settings.timeZone))
+        weeklys += 1
+      } catch (error) {
+        console.error(`weekly failed for ${settings.chatId}: ${(error as Error).message}`)
+      }
+    }
   }
 
   deps.store.prune(now.getTime())
-  return { reminders, digests }
+  return { reminders, digests, weeklys }
 }
 
 /** Custom emoji ids can live in emoji.json next to the store. */
@@ -112,8 +124,8 @@ async function main(): Promise<void> {
     running = true
     try {
       const result = await runTick({ bot, store, calendar, config })
-      if (result.reminders > 0 || result.digests > 0) {
-        log('info', `sent ${result.reminders} reminders, ${result.digests} digests`)
+      if (result.reminders > 0 || result.digests > 0 || result.weeklys > 0) {
+        log('info', `sent ${result.reminders} reminders, ${result.digests} digests, ${result.weeklys} weekly reports`)
       }
     } catch (error) {
       log('error', `scheduler tick failed: ${(error as Error).message}`)
@@ -151,4 +163,4 @@ if (isMain) {
   })
 }
 
-export { createBot, digestText, reminderText }
+export { createBot, digestText, reminderText, weeklyText }
