@@ -32,7 +32,7 @@ npx econ-calendar today --impact high
 ## Library
 
 ```ts
-import { EconCalendar, formatEvents, toIcs } from 'econ-calendar'
+import { EconCalendar, formatEvents, toIcs, toRss } from 'econ-calendar'
 
 const calendar = new EconCalendar() // 10 minute cache, on disk too
 
@@ -82,6 +82,7 @@ econ-calendar next 10 --currency USD,EUR --tz Asia/Amman
 econ-calendar today --json           # machine readable
 econ-calendar week --format csv --tz America/Santiago > events.csv
 econ-calendar ics week.ics week      # importable calendar file
+econ-calendar rss feed.xml week      # RSS 2.0 feed for a feed reader
 econ-calendar --list-currencies
 ```
 
