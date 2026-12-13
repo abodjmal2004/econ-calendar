@@ -75,12 +75,60 @@ export function digestDue(settings: BotSettings, now: Date, lastDigestDay: strin
   return minute * 60_000 < windowMs
 }
 
+/** Local weekday index (0 = Sunday) of a date in the given time zone. */
+export function localWeekday(date: Date, timeZone: string): number {
+  return new Date(`${localDay(date, timeZone)}T12:00:00Z`).getUTCDay()
+}
+
+/**
+ * Should the weekly report go out now? True once per local day, within a small
+ * window after the configured hour, when the local weekday matches.
+ */
+export function weeklyDue(settings: BotSettings, now: Date, lastWeeklyDay: string | undefined, windowMs = 5 * 60_000): boolean {
+  if (!settings.weeklyEnabled) return false
+  if (settings.mutedUntil && settings.mutedUntil > now.getTime()) return false
+  if (localWeekday(now, settings.timeZone) !== settings.weeklyDay) return false
+  const day = localDay(now, settings.timeZone)
+  if (lastWeeklyDay === day) return false
+  const { hour, minute } = localHourMinute(now, settings.timeZone)
+  if (hour !== settings.weeklyHour) return false
+  return minute * 60_000 < windowMs
+}
+
+/** Events for the next 7 local days that pass the user's filters. */
+export function weeklyEvents(events: EconomicEvent[], settings: BotSettings, now: Date): EconomicEvent[] {
+  const today = localDay(now, settings.timeZone)
+  const end = new Date(`${today}T12:00:00Z`)
+  end.setUTCDate(end.getUTCDate() + 7)
+  const endDay = new Intl.DateTimeFormat('en-CA', { timeZone: settings.timeZone }).format(end)
+  const week: EconomicEvent[] = []
+  for (const event of events) {
+    if (!matchesSettings(event, settings)) continue
+    if (Number.isNaN(new Date(event.date).getTime())) continue
+    const day = localDay(new Date(event.date), settings.timeZone)
+    if (day < today || day >= endDay) continue
+    week.push(event)
+  }
+  return week.sort((a, b) => a.date.localeCompare(b.date))
+}
+
 /** Events for the user's local day that pass their filters. */
 export function digestEvents(events: EconomicEvent[], settings: BotSettings, now: Date): EconomicEvent[] {
   const day = localDay(now, settings.timeZone)
   return events
     .filter(event => matchesSettings(event, settings) && localDay(new Date(event.date), settings.timeZone) === day)
     .sort((a, b) => a.date.localeCompare(b.date))
+}
+
+/** Weekday names, indexed like `weeklyDay` (0 = Sunday). */
+export const WEEKDAY_NAMES = ['sun', 'mon', 'tue', 'wed', 'thu', 'fri', 'sat'] as const
+
+/** Parse a weekday name (sun) or number (0-6). */
+export function parseWeekday(value: string): number | undefined {
+  if ((WEEKDAY_NAMES as readonly string[]).includes(value)) return (WEEKDAY_NAMES as readonly string[]).indexOf(value)
+  const day = Number(value)
+  if (Number.isInteger(day) && day >= 0 && day <= 6) return day
+  return undefined
 }
 
 export const IMPACT_CHOICES: Impact[] = ['high', 'medium', 'low']
