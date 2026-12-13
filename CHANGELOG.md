@@ -4,6 +4,25 @@ All notable changes to this project are documented here. The format follows [Kee
 
 ## [Unreleased]
 
+## [0.4.0] - 2026-12-13
+
+Six pull requests from [@flaviomartil](https://github.com/flaviomartil), each rebased on
+`main`, built, type-checked and tested before merging.
+
+### Added
+
+- RSS 2.0 output for any selection: `toRss()` in the core package and a CLI `--format rss`, with RFC 822 dates and stable GUIDs (#19).
+- Investing.com as a second calendar source: HTML-snapshot or live fetch, optional on-disk cache, configurable timezone and URL (#21).
+- Bot: weekly report on Sunday evening, `/weekly sun 18`, opt-in per chat (`weeklyEnabled` defaults to false) (#20).
+- Bot: follow-up message with the actual value after a release, `/results_on` and `/results_off`, opt-in (#17).
+- Admin panel: linked channels with their alert statistics (#16).
+- CLI: configuration file support (#18).
+
+### Fixed
+
+- `pnpm -r lint` no longer fails on packages that do not define a lint script.
+- The settings callback patterns accept every toggle, including the new ones.
+
 ## [0.3.0] - 2026-12-12
 
 ### Added
